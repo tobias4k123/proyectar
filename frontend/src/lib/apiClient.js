@@ -226,3 +226,52 @@ export async function eliminarCorrelatividad(token, correlatividadId) {
   })
   return manejarRespuesta(response)
 }
+
+// ---------- Planes en PDF y baja de carreras ----------
+
+export async function eliminarCarrera(token, carreraId) {
+  const response = await fetch(`${API_URL}/admin/carreras/${carreraId}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  return manejarRespuesta(response)
+}
+
+// Devuelve el PDF como Blob junto con el nombre de archivo que propone el
+// servidor, para poder ofrecerlo como descarga.
+export async function descargarPlanPdf(token, carreraId) {
+  const response = await fetch(`${API_URL}/admin/carreras/${carreraId}/pdf`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!response.ok) return manejarRespuesta(response)
+  const disposicion = response.headers.get('Content-Disposition') ?? ''
+  const nombre = /filename="([^"]+)"/.exec(disposicion)?.[1] ?? 'plan.pdf'
+  return { blob: await response.blob(), nombre }
+}
+
+function formularioConArchivo(archivo) {
+  const formulario = new FormData()
+  formulario.append('archivo', archivo)
+  return formulario
+}
+
+// Lee el PDF y devuelve qué se importaría, sin guardar nada.
+export async function vistaPreviaImportacion(token, archivo) {
+  const response = await fetch(`${API_URL}/admin/carreras/importar/vista-previa`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+    body: formularioConArchivo(archivo),
+  })
+  return manejarRespuesta(response)
+}
+
+// Se manda el mismo archivo otra vez: el servidor lo vuelve a validar antes
+// de crear la carrera, en vez de confiar en la vista previa.
+export async function importarCarrera(token, archivo) {
+  const response = await fetch(`${API_URL}/admin/carreras/importar`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+    body: formularioConArchivo(archivo),
+  })
+  return manejarRespuesta(response)
+}

@@ -18,6 +18,10 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # Sin esto el navegador no deja leer el nombre del archivo del PDF
+    # descargado: en un pedido entre orígenes distintos, los encabezados de
+    # la respuesta que no son los básicos hay que habilitarlos a mano.
+    expose_headers=["Content-Disposition"],
 )
 
 app.include_router(auth.router)

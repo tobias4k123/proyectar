@@ -71,6 +71,16 @@ Listo. Abrí **http://localhost:3000**, tocá *Registrate* y creá tu cuenta.
 
 Para ver los logs: `docker compose logs -f`. Para apagar todo: `docker compose down`.
 
+## Importar una carrera desde PDF
+
+Desde **Administración**, cada carrera se puede descargar como PDF («Descargar PDF») y una carrera nueva se puede sumar importando su PDF («Importar desde PDF»). El PDF tiene que tener el formato de ProyectAR, que es justamente el que genera la descarga (ver `docs/planes/README.md`).
+
+La importación tiene dos pasos: primero se lee el archivo y se muestra una vista previa con las materias por año y, si los hay, los errores con la fila donde están (una correlativa que no existe, un código repetido, un ciclo). Nada se guarda hasta que el administrador confirma, y al confirmar el servidor vuelve a leer y validar el archivo.
+
+En `docs/planes/para-importar/` hay dos carreras listas para probarlo: Desarrollo de Software y Ciencia de Datos e IA.
+
+Una carrera también se puede **eliminar** con todas sus materias y correlatividades, salvo que algún usuario la tenga elegida o haya historial cargado en sus materias.
+
 ## Crear el primer administrador
 
 `/auth/register` siempre crea cuentas de **alumno** (a propósito: nadie puede asignarse permisos de administrador desde la API). Para tener un administrador, registrá la cuenta normalmente desde la aplicación y después promovela:
@@ -87,7 +97,7 @@ El cambio es inmediato, sin volver a iniciar sesión (el rol se lee de la base e
 docker compose exec backend pytest -v
 ```
 
-La suite (86 tests, `backend/tests/`) cubre autenticación y control de rol, la máquina de estados del historial, el cálculo del grafo, la ruta crítica, el simulador, la administración del plan, el aislamiento entre carreras y la validez de los siete planes incluidos (que ninguno tenga ciclos), incluyendo casos borde. Usa su propia base SQLite en memoria, así que no toca los datos del contenedor de PostgreSQL.
+La suite (125 tests, `backend/tests/`) cubre autenticación y control de rol, la máquina de estados del historial, el cálculo del grafo, la ruta crítica, el simulador, la administración del plan, el aislamiento entre carreras, la validez de los planes incluidos (que ninguno tenga ciclos), y la exportación e importación de planes en PDF, incluyendo casos borde. Usa su propia base SQLite en memoria, así que no toca los datos del contenedor de PostgreSQL.
 
 GitHub Actions ejecuta `pytest`, el lint (`oxlint`) y el build del frontend en cada Pull Request hacia `main` (`.github/workflows/ci.yml`).
 
@@ -112,6 +122,8 @@ proyectar/
 │   │   ├── routers/          # auth, carreras, alumnos, grafo, admin
 │   │   ├── planes_de_estudio.py    # materias y correlatividades de las 7 carreras
 │   │   ├── seed_plan_estudios.py   # carga de los planes en la base
+│   │   ├── plan_pdf.py             # genera el PDF de un plan
+│   │   ├── importar_pdf.py         # lee y valida un plan desde su PDF
 │   │   ├── promover_admin.py       # promueve un usuario a administrador
 │   │   └── medir_rendimiento.py    # medición de tiempos de respuesta
 │   ├── alembic/              # migraciones

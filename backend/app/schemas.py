@@ -17,6 +17,29 @@ class CarreraOut(CarreraResumen):
     cantidad_materias: int = 0
 
 
+class ProblemaImportacion(BaseModel):
+    # Número de fila de la tabla del PDF, contando desde la primera materia.
+    fila: int | None = None
+    mensaje: str
+
+
+class MateriaImportada(BaseModel):
+    codigo: str
+    nombre: str
+    anio_carrera: int
+
+
+class VistaPreviaImportacion(BaseModel):
+    nombre: str
+    plan: str | None = None
+    correlatividades_oficiales: bool
+    materias: list[MateriaImportada]
+    cantidad_correlatividades: int
+    errores: list[ProblemaImportacion]
+    advertencias: list[ProblemaImportacion]
+    se_puede_importar: bool
+
+
 class CarreraCreate(BaseModel):
     nombre: str = Field(min_length=1)
     plan: str | None = None

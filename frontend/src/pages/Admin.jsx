@@ -1,12 +1,13 @@
 import { useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Pencil, Plus } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { FileDown, FileUp, Pencil, Plus, Trash2 } from 'lucide-react'
 import * as api from '../lib/apiClient'
 import { useAuthStore } from '../store/useAuthStore'
 import { useUsuarioActual } from '../lib/useUsuarioActual'
 import TabMaterias from '../components/admin/TabMaterias'
 import TabCorrelatividades from '../components/admin/TabCorrelatividades'
 import ModalCarrera from '../components/admin/ModalCarrera'
+import ModalImportarPdf from '../components/admin/ModalImportarPdf'
 
 const TABS = [
   { id: 'materias', label: 'Materias' },
@@ -14,7 +15,9 @@ const TABS = [
 ]
 
 const BOTON_SECUNDARIO =
-  'inline-flex items-center gap-1.5 rounded-md border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+  'inline-flex items-center gap-1.5 rounded-md border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60'
+const BOTON_PELIGRO =
+  'inline-flex items-center gap-1.5 rounded-md border border-[#d03b3b]/40 px-3 py-2 text-sm font-medium text-[#d03b3b] dark:text-[#f87171] hover:bg-[#d03b3b]/5 disabled:cursor-not-allowed disabled:opacity-60'
 
 function Admin() {
   const token = useAuthStore((state) => state.token)
@@ -23,6 +26,8 @@ function Admin() {
   const [tab, setTab] = useState('materias')
   const [eleccion, setEleccion] = useState(null)
   const [modalCarrera, setModalCarrera] = useState(null) // null | 'crear' | carrera a editar
+  const [importando, setImportando] = useState(false)
+  const [errorCarrera, setErrorCarrera] = useState(null)
 
   const carrerasQuery = useQuery({ queryKey: ['carreras'], queryFn: api.listarCarreras })
   const carreras = carrerasQuery.data ?? []
@@ -35,6 +40,46 @@ function Admin() {
   // Las dos pestañas necesitan la lista de materias (la de
   // correlatividades para los selects de materia/correlativa) -- se pide
   // una sola vez acá y se comparte, en vez de duplicar el fetch.
+  function actualizarTrasCambioDeCarreras() {
+    queryClient.invalidateQueries({ queryKey: ['carreras'] })
+    queryClient.invalidateQueries({ queryKey: ['admin'] })
+  }
+
+  const descarga = useMutation({
+    mutationFn: () => api.descargarPlanPdf(token, carreraId),
+    onSuccess: ({ blob, nombre }) => {
+      // El PDF llega como Blob: se ofrece como descarga con un enlace
+      // temporal, que se libera enseguida.
+      const url = URL.createObjectURL(blob)
+      const enlace = document.createElement('a')
+      enlace.href = url
+      enlace.download = nombre
+      enlace.click()
+      URL.revokeObjectURL(url)
+    },
+    onError: (err) => setErrorCarrera(err.message),
+  })
+
+  const eliminacion = useMutation({
+    mutationFn: () => api.eliminarCarrera(token, carreraId),
+    onSuccess: () => {
+      setEleccion(null)
+      setErrorCarrera(null)
+      actualizarTrasCambioDeCarreras()
+    },
+    onError: (err) => setErrorCarrera(err.message),
+  })
+
+  function eliminar() {
+    const confirmado = window.confirm(
+      `¿Eliminar la carrera "${carrera.nombre}" con sus ${carrera.cantidad_materias} materias y ` +
+        'todas sus correlatividades? Esta acción no se puede deshacer.',
+    )
+    if (!confirmado) return
+    setErrorCarrera(null)
+    eliminacion.mutate()
+  }
+
   const materiasQuery = useQuery({
     queryKey: ['admin', 'materias', carreraId],
     queryFn: () => api.listarMateriasAdmin(token, carreraId),
@@ -65,7 +110,7 @@ function Admin() {
             ))}
           </select>
         </label>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {carrera && (
             <button type="button" onClick={() => setModalCarrera(carrera)} className={BOTON_SECUNDARIO}>
               <Pencil size={15} aria-hidden="true" />
@@ -77,6 +122,37 @@ function Admin() {
             Nueva carrera
           </button>
         </div>
+        <div className="flex w-full flex-wrap gap-2">
+          <button type="button" onClick={() => setImportando(true)} className={BOTON_SECUNDARIO}>
+            <FileUp size={15} aria-hidden="true" />
+            Importar desde PDF
+          </button>
+          {carrera && (
+            <>
+              <button
+                type="button"
+                onClick={() => descarga.mutate()}
+                disabled={descarga.isPending}
+                className={BOTON_SECUNDARIO}
+              >
+                <FileDown size={15} aria-hidden="true" />
+                {descarga.isPending ? 'Generando…' : 'Descargar PDF'}
+              </button>
+              <button
+                type="button"
+                onClick={eliminar}
+                disabled={eliminacion.isPending}
+                className={`${BOTON_PELIGRO} sm:ml-auto`}
+              >
+                <Trash2 size={15} aria-hidden="true" />
+                Eliminar carrera
+              </button>
+            </>
+          )}
+        </div>
+        {errorCarrera && (
+          <p className="w-full text-sm text-[#d03b3b] dark:text-[#f87171]">{errorCarrera}</p>
+        )}
         {carrera && !carrera.correlatividades_oficiales && (
           <p className="w-full text-xs text-amber-700 dark:text-amber-300">
             Esta carrera tiene correlatividades de ejemplo. Cuando cargues las oficiales, marcala
@@ -108,6 +184,18 @@ function Admin() {
         ) : (
           <TabCorrelatividades materiasQuery={materiasQuery} carreraId={carreraId} />
         ))}
+
+      {importando && (
+        <ModalImportarPdf
+          onCerrar={() => setImportando(false)}
+          onImportada={(nueva) => {
+            setImportando(false)
+            setEleccion(nueva.id)
+            setErrorCarrera(null)
+            actualizarTrasCambioDeCarreras()
+          }}
+        />
+      )}
 
       {modalCarrera && (
         <ModalCarrera
