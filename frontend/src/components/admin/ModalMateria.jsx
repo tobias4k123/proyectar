@@ -4,7 +4,7 @@ import { X } from 'lucide-react'
 import * as api from '../../lib/apiClient'
 import { useAuthStore } from '../../store/useAuthStore'
 
-function ModalMateria({ materia, onCerrar, onGuardado }) {
+function ModalMateria({ materia, carreraId, onCerrar, onGuardado }) {
   const token = useAuthStore((state) => state.token)
   const esEdicion = Boolean(materia)
 
@@ -15,7 +15,9 @@ function ModalMateria({ materia, onCerrar, onGuardado }) {
   const mutation = useMutation({
     mutationFn: () => {
       const body = { codigo, nombre, anio_carrera: Number(anioCarrera) }
-      return esEdicion ? api.actualizarMateria(token, materia.id, body) : api.crearMateria(token, body)
+      return esEdicion
+        ? api.actualizarMateria(token, materia.id, body)
+        : api.crearMateria(token, { ...body, carrera_id: carreraId })
     },
     onSuccess: onGuardado,
   })

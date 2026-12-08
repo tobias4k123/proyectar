@@ -26,6 +26,14 @@ export const ALTO_ENCABEZADO_REM = 2
 // seguirlas, de ahí el tope.
 const FACTOR_SEPARACION_MAXIMA = 2.5
 
+// Y cuánto puede achicarse cuando no sobra sino que falta: una carrera de
+// cuatro años no entra con las medidas normales al lado del panel lateral.
+// Antes de obligar a desplazar el mapa de costado se juntan las columnas y
+// se angostan un poco las tarjetas, hasta un mínimo que todavía deja lugar
+// para que las curvas y los nombres se lean.
+const SEPARACION_X_MINIMA_REM = 2
+const ANCHO_TARJETA_MINIMO_REM = 12
+
 // La flecha termina un poco antes del borde de la tarjeta: el <svg> va
 // detrás de las tarjetas, así que una punta que llegue justo al borde
 // queda medio tapada.
@@ -115,7 +123,7 @@ function trazado(origen, destino, medidas) {
 export function construirMapa(indice, pxPorRem = 16, anchoDisponible = 0) {
   const { nodos, aristas, porId, requierenTodo } = indice
 
-  const anchoTarjeta = ANCHO_TARJETA_REM * pxPorRem
+  let anchoTarjeta = ANCHO_TARJETA_REM * pxPorRem
   const altoTarjeta = ALTO_TARJETA_REM * pxPorRem
   const separacionY = SEPARACION_Y_REM * pxPorRem
   const margen = MARGEN_REM * pxPorRem
@@ -123,19 +131,35 @@ export function construirMapa(indice, pxPorRem = 16, anchoDisponible = 0) {
   const separacionBase = SEPARACION_X_REM * pxPorRem
 
   const anios = [...new Set(nodos.map((m) => m.anio_carrera))].sort((a, b) => a - b)
+
+  if (anios.length > 1 && anchoDisponible > 0) {
+    // El píxel de margen evita que un redondeo haga aparecer el desplazamiento.
+    const entraCon =
+      (anchoDisponible - 1 - margen * 2 - (anios.length - 1) * SEPARACION_X_MINIMA_REM * pxPorRem) /
+      anios.length
+    if (entraCon < anchoTarjeta) {
+      anchoTarjeta = Math.max(entraCon, ANCHO_TARJETA_MINIMO_REM * pxPorRem)
+    }
+  }
   const idsPorAnio = new Map(anios.map((anio) => [anio, []]))
   for (const materia of nodos) idsPorAnio.get(materia.anio_carrera).push(materia.materia_id)
 
   const anchoMinimo =
     margen * 2 + anios.length * anchoTarjeta + (anios.length - 1) * separacionBase
-  const sobrante = Math.max(anchoDisponible - anchoMinimo, 0)
-  const separacionX =
-    anios.length > 1
-      ? Math.min(
-          separacionBase + sobrante / (anios.length - 1),
-          separacionBase * FACTOR_SEPARACION_MAXIMA,
-        )
-      : separacionBase
+  const sobrante = anchoDisponible - anchoMinimo
+  let separacionX = separacionBase
+  if (anios.length > 1 && anchoDisponible > 0) {
+    separacionX =
+      sobrante >= 0
+        ? Math.min(
+            separacionBase + sobrante / (anios.length - 1),
+            separacionBase * FACTOR_SEPARACION_MAXIMA,
+          )
+        : Math.max(
+            separacionBase + sobrante / (anios.length - 1),
+            SEPARACION_X_MINIMA_REM * pxPorRem,
+          )
+  }
 
   // Para ordenar cada año solo cuentan las dependencias internas de ese año,
   // y se ignoran las de las materias que exigen casi todo el plan (esas no

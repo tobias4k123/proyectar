@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import * as api from '../lib/apiClient'
 import { useAuthStore } from '../store/useAuthStore'
 
@@ -8,12 +8,15 @@ function Register() {
   const [nombre, setNombre] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [carreraId, setCarreraId] = useState('')
   const setSesion = useAuthStore((state) => state.setSesion)
   const navigate = useNavigate()
 
+  const carreras = useQuery({ queryKey: ['carreras'], queryFn: api.listarCarreras })
+
   const mutation = useMutation({
     mutationFn: async () => {
-      await api.registrar(nombre, email, password)
+      await api.registrar(nombre, email, password, Number(carreraId))
       // El registro no devuelve token; iniciamos sesión enseguida para
       // no pedirle al usuario que cargue las credenciales dos veces.
       const { access_token } = await api.login(email, password)
@@ -59,6 +62,32 @@ function Register() {
             className="w-full rounded-md border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none"
             required
           />
+        </div>
+        <div className="space-y-1">
+          <label htmlFor="carrera" className="text-sm font-medium text-slate-700 dark:text-slate-300">
+            Carrera
+          </label>
+          <select
+            id="carrera"
+            value={carreraId}
+            onChange={(event) => setCarreraId(event.target.value)}
+            className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none"
+            required
+          >
+            <option value="" disabled>
+              {carreras.isLoading ? 'Cargando carreras…' : 'Elegí tu carrera'}
+            </option>
+            {(carreras.data ?? []).map((carrera) => (
+              <option key={carrera.id} value={carrera.id}>
+                {carrera.nombre}
+              </option>
+            ))}
+          </select>
+          {carreras.isError && (
+            <p className="text-sm text-[#d03b3b] dark:text-[#f87171]">
+              No se pudieron cargar las carreras: {carreras.error.message}
+            </p>
+          )}
         </div>
         <div className="space-y-1">
           <label htmlFor="password" className="text-sm font-medium text-slate-700 dark:text-slate-300">

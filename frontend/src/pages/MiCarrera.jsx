@@ -8,6 +8,7 @@ import { descendientesDe, indexarGrafo } from '../lib/requisitos'
 import MapaMaterias from '../components/mapa/MapaMaterias'
 import ListaMaterias from '../components/mapa/ListaMaterias'
 import PanelMateria from '../components/mapa/PanelMateria'
+import CarreraActual from '../components/CarreraActual'
 
 // "Mi Carrera" reúne en una sola pantalla lo que antes estaba repartido
 // entre Plan de Estudios (el mapa), Historial Académico (cargar el estado
@@ -107,6 +108,15 @@ function MiCarrera() {
     })
   }
 
+  // Otra carrera es otro mapa: nada de lo marcado en la anterior sigue
+  // teniendo sentido.
+  function alCambiarCarrera() {
+    setSeleccionId(null)
+    setSimuladas([])
+    setModoSimulacion(false)
+    setMostrarRutaCritica(false)
+  }
+
   function cambiarVista(nueva) {
     setVista(nueva)
     // La lista no tiene dónde simular: el clic ahí carga el historial real.
@@ -125,6 +135,8 @@ function MiCarrera() {
           cargar cómo venís con ella.
         </p>
       </div>
+
+      <CarreraActual onCambio={alCambiarCarrera} />
 
       {isLoading && (
         <div className="flex h-96 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-400 dark:text-slate-500">
