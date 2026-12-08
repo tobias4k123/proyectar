@@ -38,9 +38,25 @@ docker compose up --build -d
 # 3. Crear las tablas
 docker compose exec backend alembic upgrade head
 
-# 4. Cargar el plan de estudios real (23 materias, 45 correlatividades)
+# 4. Cargar los planes de estudio de las 7 carreras
 docker compose exec backend python -m app.seed_plan_estudios
 ```
+
+> El paso 4 se puede repetir sin duplicar nada: también sirve para sumar las carreras nuevas a una base que ya tenía cargada la Tecnicatura en Análisis de Sistemas.
+
+### Carreras incluidas
+
+| Carrera | Materias | Correlatividades |
+|---|---|---|
+| Tecnicatura en Análisis de Sistemas (Plan 634) | 23 | **oficiales** (Res. 1328) |
+| Tecnicatura Superior en Soporte de Infraestructura de TI | 21 | de ejemplo |
+| Traductorado Público en Inglés | 33 | de ejemplo |
+| Tecnicatura Superior en Geología | 24 | de ejemplo |
+| Tecnicatura Superior en Hidrocarburos | 25 | de ejemplo |
+| Profesorado de Educación Física | 40 | de ejemplo |
+| Tecnicatura Superior en Marketing | 27 | de ejemplo |
+
+Las materias de todas las carreras son las del IFES. Las correlatividades de las seis carreras nuevas **no son las oficiales**: el instituto no las publica, así que el equipo las armó según el orden de cursada y el contenido de cada materia (ver `backend/app/planes_de_estudio.py`). La aplicación se lo avisa al alumno, y el administrador puede reemplazarlas por las reales desde el panel y marcar la carrera como oficial.
 
 > Si el paso 3 falla con `connection refused`, la base de datos todavía estaba arrancando: esperá unos segundos y repetilo.
 
@@ -71,7 +87,7 @@ El cambio es inmediato, sin volver a iniciar sesión (el rol se lee de la base e
 docker compose exec backend pytest -v
 ```
 
-La suite (57 tests, `backend/tests/`) cubre autenticación y control de rol, la máquina de estados del historial, el cálculo del grafo, la ruta crítica, el simulador y la administración del plan, incluyendo casos borde. Usa su propia base SQLite en memoria, así que no toca los datos del contenedor de PostgreSQL.
+La suite (86 tests, `backend/tests/`) cubre autenticación y control de rol, la máquina de estados del historial, el cálculo del grafo, la ruta crítica, el simulador, la administración del plan, el aislamiento entre carreras y la validez de los siete planes incluidos (que ninguno tenga ciclos), incluyendo casos borde. Usa su propia base SQLite en memoria, así que no toca los datos del contenedor de PostgreSQL.
 
 GitHub Actions ejecuta `pytest`, el lint (`oxlint`) y el build del frontend en cada Pull Request hacia `main` (`.github/workflows/ci.yml`).
 
@@ -91,10 +107,11 @@ proyectar/
 ├── backend/                  # API REST — Python 3.11, FastAPI
 │   ├── app/
 │   │   ├── main.py           # aplicación y CORS
-│   │   ├── models.py         # Usuario, Materia, Correlatividad, HistorialAcademico
+│   │   ├── models.py         # Usuario, Carrera, Materia, Correlatividad, HistorialAcademico
 │   │   ├── grafo.py          # grafo (NetworkX): estados, ruta crítica, simulación
-│   │   ├── routers/          # auth, alumnos, grafo, admin
-│   │   ├── seed_plan_estudios.py   # carga del Plan 634
+│   │   ├── routers/          # auth, carreras, alumnos, grafo, admin
+│   │   ├── planes_de_estudio.py    # materias y correlatividades de las 7 carreras
+│   │   ├── seed_plan_estudios.py   # carga de los planes en la base
 │   │   ├── promover_admin.py       # promueve un usuario a administrador
 │   │   └── medir_rendimiento.py    # medición de tiempos de respuesta
 │   ├── alembic/              # migraciones
