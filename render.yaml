@@ -1,0 +1,39 @@
+# Blueprint de Render: describe el servicio y la base de datos para que
+# Render los cree solos. Todo en el plan gratuito.
+#
+# - Un servicio web (Docker) que atiende la API en /api y la interfaz en /.
+# - Una base PostgreSQL. Ojo: la base gratuita vence a los 30 días de
+#   creada y después se borra con todos sus datos.
+#
+# Paso a paso para publicar: docs/publicar-en-render.md
+
+services:
+  - type: web
+    name: proyectar
+    runtime: docker
+    plan: free
+    region: virginia
+    dockerfilePath: ./Dockerfile.render
+    healthCheckPath: /api/
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: proyectar-db
+          property: connectionString
+      # Clave para firmar los tokens: la genera Render, nadie la escribe.
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "60"
+      # El administrador inicial. Render pide los valores al crear el
+      # Blueprint: no se escriben en el repositorio.
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+
+databases:
+  - name: proyectar-db
+    plan: free
+    region: virginia
+    databaseName: proyectar

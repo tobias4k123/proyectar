@@ -81,7 +81,21 @@ def cargar_planes_de_estudio(db=None) -> list[dict]:
             db.close()
 
 
+def hay_materias_cargadas() -> bool:
+    db = SessionLocal()
+    try:
+        return db.query(Materia).first() is not None
+    finally:
+        db.close()
+
+
 if __name__ == "__main__":
+    import sys
+
+    # Al publicar, los planes se cargan solo la primera vez (ver iniciar.sh).
+    if "--solo-si-esta-vacia" in sys.argv and hay_materias_cargadas():
+        print("La base ya tiene materias: no se cargan los planes de fábrica.")
+        sys.exit(0)
     for r in cargar_planes_de_estudio():
         print(
             f"{r['carrera']}: materias nuevas {r['materias_nuevas']} (total {r['materias']}), "

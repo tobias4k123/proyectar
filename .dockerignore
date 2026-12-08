@@ -1,0 +1,10 @@
+# Contexto de Dockerfile.render (la raíz del repositorio).
+.git
+docs
+**/node_modules
+**/__pycache__
+**/*.pyc
+frontend/dist
+backend/venv
+backend/.venv
+backend/.pytest_cache
