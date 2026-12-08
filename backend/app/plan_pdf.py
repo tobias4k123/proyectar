@@ -118,7 +118,7 @@ def filas_del_plan(plan: dict) -> list[list[str]]:
             if es_final and len(todas_las_demas) > 1 and set(correlativas) == todas_las_demas:
                 celdas.append(TODO_EL_PLAN)
             else:
-                celdas.append(", ".join(sorted(correlativas, key=orden.get)))
+                celdas.append(", ".join(sorted(correlativas, key=lambda c: orden.get(c, len(orden)))))
         filas.append([codigo, nombre, str(anio), *celdas])
     return filas
 
