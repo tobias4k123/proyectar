@@ -2,10 +2,11 @@
 from app import models
 
 
-def test_registro_nominal(client):
+def test_registro_nominal(client, carrera):
     r = client.post(
         "/auth/register",
-        json={"nombre": "Nueva Persona", "email": "nueva@test.com", "password": "clave123"},
+        json={"nombre": "Nueva Persona", "email": "nueva@test.com", "password": "clave123",
+              "carrera_id": carrera.id},
     )
     assert r.status_code == 201, r.text
     cuerpo = r.json()
@@ -15,11 +16,12 @@ def test_registro_nominal(client):
     assert "password" not in cuerpo
 
 
-def test_registro_email_duplicado(client, crear_usuario):
+def test_registro_email_duplicado(client, crear_usuario, carrera):
     crear_usuario("ya-existe@test.com")
     r = client.post(
         "/auth/register",
-        json={"nombre": "Otra Persona", "email": "ya-existe@test.com", "password": "clave123"},
+        json={"nombre": "Otra Persona", "email": "ya-existe@test.com", "password": "clave123",
+              "carrera_id": carrera.id},
     )
     assert r.status_code == 400
 

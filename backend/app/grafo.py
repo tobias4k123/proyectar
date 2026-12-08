@@ -4,10 +4,31 @@ from sqlalchemy.orm import Session
 from . import models
 
 
-def construir_grafo(db: Session) -> nx.MultiDiGraph:
+def carrera_del_alumno(db: Session, alumno_id: int) -> int | None:
+    """La carrera del alumno define con qué plan se calcula todo lo demás."""
+    alumno = db.query(models.Usuario).filter(models.Usuario.id == alumno_id).first()
+    return alumno.carrera_id if alumno else None
+
+
+def _materias_de(db: Session, carrera_id: int | None):
+    return db.query(models.Materia).filter(models.Materia.carrera_id == carrera_id).all()
+
+
+def _correlatividades_de(db: Session, carrera_id: int | None):
+    # Una correlatividad siempre une materias de la misma carrera, así que
+    # alcanza con mirar la carrera de la materia que la exige.
+    return (
+        db.query(models.Correlatividad)
+        .join(models.Materia, models.Correlatividad.materia_id == models.Materia.id)
+        .filter(models.Materia.carrera_id == carrera_id)
+        .all()
+    )
+
+
+def construir_grafo(db: Session, carrera_id: int | None) -> nx.MultiDiGraph:
     """
-    Arma un grafo dirigido con una materia por nodo y una arista por cada
-    correlatividad. La arista va de la correlativa (prerequisito) hacia
+    Arma un grafo dirigido con una materia de la carrera por nodo y una
+    arista por cada correlatividad. La arista va de la correlativa (prerequisito) hacia
     la materia que la necesita -- el sentido natural de "dependencia".
 
     Es un MultiDiGraph (no un DiGraph simple) porque el mismo par de
@@ -16,10 +37,10 @@ def construir_grafo(db: Session) -> nx.MultiDiGraph:
     par de nodos, pisando silenciosamente la segunda.
     """
     G = nx.MultiDiGraph()
-    for m in db.query(models.Materia).all():
+    for m in _materias_de(db, carrera_id):
         G.add_node(m.id, codigo=m.codigo, nombre=m.nombre, anio_carrera=m.anio_carrera)
 
-    for c in db.query(models.Correlatividad).all():
+    for c in _correlatividades_de(db, carrera_id):
         G.add_edge(c.correlativa_id, c.materia_id, tipo=c.tipo, requiere=c.requiere)
 
     return G
@@ -78,7 +99,7 @@ def puede_aprobar(db: Session, alumno_id: int, materia_id: int) -> bool:
     "cursando"): en los dos casos la materia queda aprobada, y las
     correlatividades tipo FINAL representan lo mismo en ambos casos.
     """
-    G = construir_grafo(db)
+    G = construir_grafo(db, carrera_del_alumno(db, alumno_id))
     _, aprobadas_ids, cursada_satisfecha_ids, _ = _contexto_historial(db, alumno_id)
     return _cumple_requisitos(
         G, materia_id, models.TipoCorrelatividad.FINAL, aprobadas_ids, cursada_satisfecha_ids
@@ -97,7 +118,7 @@ def calcular_estados(
     aprobadas para el calculo (sin persistir nada) y quedan marcadas con
     `simulado=True` en el resultado -- es la base del modo simulacion.
     """
-    G = construir_grafo(db)
+    G = construir_grafo(db, carrera_del_alumno(db, alumno_id))
     historial_por_materia, aprobadas_ids, cursada_satisfecha_ids, simuladas_ids = (
         _contexto_historial(db, alumno_id, simulacion_aprobadas)
     )
@@ -177,13 +198,14 @@ def calcular_ruta_critica(
     """
     _, aprobadas_ids, _, _ = _contexto_historial(db, alumno_id, simulacion_aprobadas)
 
+    carrera_id = carrera_del_alumno(db, alumno_id)
     pendientes = nx.DiGraph()
-    for m in db.query(models.Materia).all():
+    for m in _materias_de(db, carrera_id):
         if m.id in aprobadas_ids:
             continue
         pendientes.add_node(m.id, codigo=m.codigo, nombre=m.nombre, anio_carrera=m.anio_carrera)
 
-    for c in db.query(models.Correlatividad).all():
+    for c in _correlatividades_de(db, carrera_id):
         if c.correlativa_id in aprobadas_ids or c.materia_id in aprobadas_ids:
             continue
         pendientes.add_edge(c.correlativa_id, c.materia_id)
@@ -200,7 +222,7 @@ def calcular_ruta_critica(
     return [estados_por_materia[materia_id] for materia_id in camino_ids]
 
 
-def listar_aristas(db: Session) -> list[dict]:
+def listar_aristas(db: Session, carrera_id: int | None) -> list[dict]:
     return [
         {
             "origen_id": c.correlativa_id,
@@ -208,5 +230,5 @@ def listar_aristas(db: Session) -> list[dict]:
             "tipo": c.tipo.value,
             "requiere": c.requiere.value,
         }
-        for c in db.query(models.Correlatividad).all()
+        for c in _correlatividades_de(db, carrera_id)
     ]

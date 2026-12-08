@@ -17,11 +17,11 @@ def alumno_headers(crear_usuario, headers_de):
 
 
 @pytest.fixture
-def cadena_abc(db):
+def cadena_abc(db, carrera):
     """A -> B -> C (A correlativa de B, B correlativa de C), para los tests de anti-ciclos."""
-    a = models.Materia(codigo="A", nombre="Materia A", anio_carrera=1)
-    b = models.Materia(codigo="B", nombre="Materia B", anio_carrera=1)
-    c = models.Materia(codigo="C", nombre="Materia C", anio_carrera=2)
+    a = models.Materia(carrera_id=carrera.id, codigo="A", nombre="Materia A", anio_carrera=1)
+    b = models.Materia(carrera_id=carrera.id, codigo="B", nombre="Materia B", anio_carrera=1)
+    c = models.Materia(carrera_id=carrera.id, codigo="C", nombre="Materia C", anio_carrera=2)
     db.add_all([a, b, c])
     db.commit()
 
@@ -46,11 +46,11 @@ def test_sin_token_401(client):
     assert client.get("/admin/materias").status_code == 401
 
 
-def test_alumno_403_en_materias(client, alumno_headers):
+def test_alumno_403_en_materias(client, alumno_headers, carrera):
     assert client.get("/admin/materias", headers=alumno_headers).status_code == 403
     assert (
         client.post(
-            "/admin/materias", json={"codigo": "X", "nombre": "X", "anio_carrera": 1}, headers=alumno_headers
+            "/admin/materias", json={"carrera_id": carrera.id, "codigo": "X", "nombre": "X", "anio_carrera": 1}, headers=alumno_headers
         ).status_code
         == 403
     )
@@ -75,36 +75,36 @@ def test_admin_lista_materias(client, admin_headers, cadena_abc):
     assert len(r.json()) == 3
 
 
-def test_crear_materia_nominal(client, admin_headers):
+def test_crear_materia_nominal(client, admin_headers, carrera):
     r = client.post(
-        "/admin/materias", json={"codigo": "D", "nombre": "Materia D", "anio_carrera": 2}, headers=admin_headers
+        "/admin/materias", json={"carrera_id": carrera.id, "codigo": "D", "nombre": "Materia D", "anio_carrera": 2}, headers=admin_headers
     )
     assert r.status_code == 201, r.text
     assert r.json()["codigo"] == "D"
 
 
-def test_crear_materia_codigo_duplicado(client, admin_headers, cadena_abc):
+def test_crear_materia_codigo_duplicado(client, admin_headers, cadena_abc, carrera):
     r = client.post(
-        "/admin/materias", json={"codigo": "A", "nombre": "Otro nombre", "anio_carrera": 1}, headers=admin_headers
+        "/admin/materias", json={"carrera_id": carrera.id, "codigo": "A", "nombre": "Otro nombre", "anio_carrera": 1}, headers=admin_headers
     )
     assert r.status_code == 409
 
 
-def test_crear_materia_nombre_duplicado(client, admin_headers, cadena_abc):
+def test_crear_materia_nombre_duplicado(client, admin_headers, cadena_abc, carrera):
     r = client.post(
-        "/admin/materias", json={"codigo": "Z", "nombre": "Materia A", "anio_carrera": 1}, headers=admin_headers
+        "/admin/materias", json={"carrera_id": carrera.id, "codigo": "Z", "nombre": "Materia A", "anio_carrera": 1}, headers=admin_headers
     )
     assert r.status_code == 409
 
 
-def test_actualizar_materia_nominal(client, admin_headers, cadena_abc):
+def test_actualizar_materia_nominal(client, admin_headers, cadena_abc, carrera):
     r = client.put(
         f"/admin/materias/{cadena_abc['a']}",
         json={"codigo": "A2", "nombre": "Materia A renombrada", "anio_carrera": 3},
         headers=admin_headers,
     )
     assert r.status_code == 200
-    assert r.json() == {"id": cadena_abc["a"], "codigo": "A2", "nombre": "Materia A renombrada", "anio_carrera": 3}
+    assert r.json() == {"id": cadena_abc["a"], "carrera_id": carrera.id, "codigo": "A2", "nombre": "Materia A renombrada", "anio_carrera": 3}
 
 
 def test_actualizar_materia_inexistente(client, admin_headers):
@@ -123,9 +123,9 @@ def test_actualizar_a_codigo_de_otra_materia(client, admin_headers, cadena_abc):
     assert r.status_code == 409
 
 
-def test_borrar_materia_sin_dependencias(client, admin_headers):
+def test_borrar_materia_sin_dependencias(client, admin_headers, carrera):
     creada = client.post(
-        "/admin/materias", json={"codigo": "D", "nombre": "Materia D", "anio_carrera": 2}, headers=admin_headers
+        "/admin/materias", json={"carrera_id": carrera.id, "codigo": "D", "nombre": "Materia D", "anio_carrera": 2}, headers=admin_headers
     ).json()
     r = client.delete(f"/admin/materias/{creada['id']}", headers=admin_headers)
     assert r.status_code == 204

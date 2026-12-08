@@ -16,7 +16,7 @@ const BOTON_ICONO =
 // el borde y los botones de borrar eran inalcanzables en pantallas chicas.
 const COLUMNAS = 'sm:grid-cols-[7rem_minmax(0,1fr)_4rem_auto]'
 
-function TabMaterias({ materiasQuery }) {
+function TabMaterias({ materiasQuery, carreraId }) {
   const token = useAuthStore((state) => state.token)
   const queryClient = useQueryClient()
   const [modal, setModal] = useState(null) // null | 'crear' | materia a editar
@@ -25,8 +25,11 @@ function TabMaterias({ materiasQuery }) {
   function invalidar() {
     queryClient.invalidateQueries({ queryKey: ['admin', 'materias'] })
     queryClient.invalidateQueries({ queryKey: ['admin', 'correlatividades'] })
+    // la cantidad de materias de cada carrera
+    queryClient.invalidateQueries({ queryKey: ['carreras'] })
     // las materias también afectan al gráfico del alumno
     queryClient.invalidateQueries({ queryKey: ['grafo'] })
+    queryClient.invalidateQueries({ queryKey: ['simulacion'] })
   }
 
   const eliminar = useMutation({
@@ -134,6 +137,7 @@ function TabMaterias({ materiasQuery }) {
       {modal && (
         <ModalMateria
           materia={modal === 'crear' ? null : modal}
+          carreraId={carreraId}
           onCerrar={() => setModal(null)}
           onGuardado={() => {
             setModal(null)

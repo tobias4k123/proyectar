@@ -32,15 +32,44 @@ def leer_alumno_actual(current_user: models.Usuario = Depends(get_current_user))
     return current_user
 
 
+@router.put("/me/carrera", response_model=schemas.UsuarioOut)
+def cambiar_carrera(
+    datos: schemas.CambiarCarrera,
+    current_user: models.Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Cambia la carrera del alumno. El historial no se borra: cada registro
+    pertenece a una materia, y cada materia a una carrera, así que si vuelve
+    a la carrera anterior encuentra todo como lo dejó.
+    """
+    carrera = db.query(models.Carrera).filter(models.Carrera.id == datos.carrera_id).first()
+    if carrera is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "La carrera no existe")
+    current_user.carrera_id = carrera.id
+    db.commit()
+    db.refresh(current_user)
+    return current_user
+
+
 @router.put("/me/historial", response_model=schemas.HistorialOut)
 def actualizar_historial(
     datos: schemas.HistorialUpdate,
     current_user: models.Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    materia = db.query(models.Materia).filter(models.Materia.id == datos.materia_id).first()
+    # Solo se cargan materias de la carrera propia: una de otra carrera, para
+    # este alumno, es como si no existiera.
+    materia = (
+        db.query(models.Materia)
+        .filter(
+            models.Materia.id == datos.materia_id,
+            models.Materia.carrera_id == current_user.carrera_id,
+        )
+        .first()
+    )
     if not materia:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "La materia no existe")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "La materia no existe en tu carrera")
 
     registro = (
         db.query(models.HistorialAcademico)
@@ -154,7 +183,9 @@ def dashboard(
 
     notas = (
         db.query(models.HistorialAcademico.nota)
+        .join(models.Materia, models.HistorialAcademico.materia_id == models.Materia.id)
         .filter(
+            models.Materia.carrera_id == current_user.carrera_id,
             models.HistorialAcademico.alumno_id == current_user.id,
             models.HistorialAcademico.estado == models.EstadoHistorial.APROBADA,
             models.HistorialAcademico.nota.isnot(None),

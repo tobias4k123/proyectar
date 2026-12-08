@@ -46,11 +46,31 @@ export async function login(email, password) {
   return manejarRespuesta(response)
 }
 
-export async function registrar(nombre, email, password) {
+export async function registrar(nombre, email, password, carreraId) {
   const response = await fetch(`${API_URL}/auth/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ nombre, email, password }),
+    body: JSON.stringify({ nombre, email, password, carrera_id: carreraId }),
+  })
+  return manejarRespuesta(response)
+}
+
+// Pública: el formulario de registro la usa antes de que exista la cuenta.
+export async function listarCarreras() {
+  const response = await fetch(`${API_URL}/carreras`)
+  return manejarRespuesta(response)
+}
+
+// El historial de cada carrera se conserva: volver a una carrera anterior
+// muestra todo como estaba.
+export async function cambiarCarrera(token, carreraId) {
+  const response = await fetch(`${API_URL}/alumnos/me/carrera`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ carrera_id: carreraId }),
   })
   return manejarRespuesta(response)
 }
@@ -117,21 +137,45 @@ export async function eliminarHistorial(token, materiaId) {
 
 // ---------- Administración (CU-06/CU-07, requiere rol admin) ----------
 
-export async function listarMateriasAdmin(token) {
-  const response = await fetch(`${API_URL}/admin/materias`, {
+export async function crearCarrera(token, { nombre, plan, correlatividades_oficiales }) {
+  const response = await fetch(`${API_URL}/admin/carreras`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ nombre, plan, correlatividades_oficiales }),
+  })
+  return manejarRespuesta(response)
+}
+
+export async function actualizarCarrera(token, carreraId, { nombre, plan, correlatividades_oficiales }) {
+  const response = await fetch(`${API_URL}/admin/carreras/${carreraId}`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ nombre, plan, correlatividades_oficiales }),
+  })
+  return manejarRespuesta(response)
+}
+
+export async function listarMateriasAdmin(token, carreraId) {
+  const response = await fetch(`${API_URL}/admin/materias?carrera_id=${carreraId}`, {
     headers: { Authorization: `Bearer ${token}` },
   })
   return manejarRespuesta(response)
 }
 
-export async function crearMateria(token, { codigo, nombre, anio_carrera }) {
+export async function crearMateria(token, { carrera_id, codigo, nombre, anio_carrera }) {
   const response = await fetch(`${API_URL}/admin/materias`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ codigo, nombre, anio_carrera }),
+    body: JSON.stringify({ carrera_id, codigo, nombre, anio_carrera }),
   })
   return manejarRespuesta(response)
 }
@@ -156,8 +200,8 @@ export async function eliminarMateria(token, materiaId) {
   return manejarRespuesta(response)
 }
 
-export async function listarCorrelatividadesAdmin(token) {
-  const response = await fetch(`${API_URL}/admin/correlatividades`, {
+export async function listarCorrelatividadesAdmin(token, carreraId) {
+  const response = await fetch(`${API_URL}/admin/correlatividades?carrera_id=${carreraId}`, {
     headers: { Authorization: `Bearer ${token}` },
   })
   return manejarRespuesta(response)

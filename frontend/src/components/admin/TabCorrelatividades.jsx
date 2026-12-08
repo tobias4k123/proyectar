@@ -15,21 +15,22 @@ const BOTON_ICONO =
   'inline-flex items-center justify-center min-h-10 min-w-10 sm:min-h-8 sm:min-w-8 rounded-md border border-slate-300 dark:border-slate-700'
 const COLUMNAS = 'sm:grid-cols-[minmax(0,1fr)_12rem_minmax(0,1fr)_auto]'
 
-function TabCorrelatividades({ materiasQuery }) {
+function TabCorrelatividades({ materiasQuery, carreraId }) {
   const token = useAuthStore((state) => state.token)
   const queryClient = useQueryClient()
   const [modalAbierto, setModalAbierto] = useState(false)
   const [error, setError] = useState(null)
 
   const correlatividadesQuery = useQuery({
-    queryKey: ['admin', 'correlatividades'],
-    queryFn: () => api.listarCorrelatividadesAdmin(token),
-    enabled: Boolean(token),
+    queryKey: ['admin', 'correlatividades', carreraId],
+    queryFn: () => api.listarCorrelatividadesAdmin(token, carreraId),
+    enabled: Boolean(token && carreraId),
   })
 
   function invalidar() {
     queryClient.invalidateQueries({ queryKey: ['admin', 'correlatividades'] })
     queryClient.invalidateQueries({ queryKey: ['grafo'] })
+    queryClient.invalidateQueries({ queryKey: ['simulacion'] })
   }
 
   const eliminar = useMutation({

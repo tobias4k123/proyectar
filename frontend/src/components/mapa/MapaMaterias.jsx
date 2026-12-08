@@ -175,6 +175,7 @@ function MapaMaterias({
             materia={materia}
             x={x}
             y={y}
+            ancho={mapa.anchoTarjeta}
             seleccionada={seleccionId === materia.materia_id}
             atenuada={Boolean(relacionadas) && !relacionadas.has(materia.materia_id)}
             requiereTodo={indice.requierenTodo.has(materia.materia_id)}

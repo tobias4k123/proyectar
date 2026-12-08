@@ -3,6 +3,7 @@ import { Award, ListChecks } from 'lucide-react'
 import * as api from '../lib/apiClient'
 import { useAuthStore } from '../store/useAuthStore'
 import { ESTADO_CONFIG } from '../lib/estados'
+import CarreraActual from '../components/CarreraActual'
 
 function Dashboard() {
   const token = useAuthStore((state) => state.token)
@@ -22,6 +23,8 @@ function Dashboard() {
           de tu historial académico.
         </p>
       </div>
+
+      <CarreraActual />
 
       {isLoading && (
         <div className="flex h-64 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-400 dark:text-slate-500">
