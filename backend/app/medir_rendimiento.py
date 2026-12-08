@@ -47,8 +47,16 @@ def pedir(ruta, metodo="GET", datos=None, token=None, formulario=False):
 
 
 def preparar_alumno():
+    # Se mide con el plan oficial, el de Análisis de Sistemas.
+    carrera_id = next(
+        c["id"] for c in pedir("/carreras") if c["nombre"] == "Tecnicatura en Análisis de Sistemas"
+    )
     try:
-        pedir("/auth/register", "POST", {"nombre": "Prueba Rendimiento", "email": EMAIL, "password": PASSWORD})
+        pedir(
+            "/auth/register",
+            "POST",
+            {"nombre": "Prueba Rendimiento", "email": EMAIL, "password": PASSWORD, "carrera_id": carrera_id},
+        )
     except urllib.error.HTTPError as error:
         if error.code != 400:  # 400 = ya estaba registrado de una corrida anterior
             raise

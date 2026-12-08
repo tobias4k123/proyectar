@@ -12,7 +12,7 @@ router = APIRouter(tags=["Grafo"])
 def obtener_grafo(current_user=Depends(get_current_user), db: Session = Depends(get_db)):
     return schemas.GrafoResponse(
         nodos=grafo.calcular_estados(db, current_user.id),
-        aristas=grafo.listar_aristas(db),
+        aristas=grafo.listar_aristas(db, current_user.carrera_id),
     )
 
 
@@ -22,12 +22,15 @@ def obtener_ruta_critica(current_user=Depends(get_current_user), db: Session = D
     return schemas.RutaCriticaResponse(longitud=len(materias), materias=materias)
 
 
-def _validar_materias_existentes(db: Session, materia_ids: list[int]) -> None:
+def _validar_materias_existentes(db: Session, materia_ids: list[int], carrera_id: int | None) -> None:
     if not materia_ids:
         return
+    # Solo se pueden simular materias de la carrera del alumno.
     existentes = {
         m.id
-        for m in db.query(models.Materia.id).filter(models.Materia.id.in_(materia_ids)).all()
+        for m in db.query(models.Materia.id)
+        .filter(models.Materia.id.in_(materia_ids), models.Materia.carrera_id == carrera_id)
+        .all()
     }
     faltantes = set(materia_ids) - existentes
     if faltantes:
@@ -43,12 +46,12 @@ def simular_grafo(
     current_user=Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    _validar_materias_existentes(db, materias_aprobadas)
+    _validar_materias_existentes(db, materias_aprobadas, current_user.carrera_id)
     simulacion = set(materias_aprobadas)
 
     return schemas.SimulacionResponse(
         nodos=grafo.calcular_estados(db, current_user.id, simulacion_aprobadas=simulacion),
-        aristas=grafo.listar_aristas(db),
+        aristas=grafo.listar_aristas(db, current_user.carrera_id),
         ruta_critica=grafo.calcular_ruta_critica(
             db, current_user.id, simulacion_aprobadas=simulacion
         ),

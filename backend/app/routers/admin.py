@@ -1,12 +1,68 @@
 import networkx as nx
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from .. import models, schemas
 from ..database import get_db
 from .auth import get_current_admin
+from .carreras import carreras_con_cantidad
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
+
+
+# ---------- Carreras ----------
+
+
+def _carrera_o_404(db: Session, carrera_id: int) -> models.Carrera:
+    carrera = db.query(models.Carrera).filter(models.Carrera.id == carrera_id).first()
+    if not carrera:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "La carrera no existe")
+    return carrera
+
+
+def _salida_carrera(db: Session, carrera_id: int) -> schemas.CarreraOut:
+    return next(c for c in carreras_con_cantidad(db) if c.id == carrera_id)
+
+
+@router.post("/carreras", response_model=schemas.CarreraOut, status_code=status.HTTP_201_CREATED)
+def crear_carrera(
+    datos: schemas.CarreraCreate,
+    current_admin: models.Usuario = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    if db.query(models.Carrera).filter(models.Carrera.nombre == datos.nombre).first():
+        raise HTTPException(status.HTTP_409_CONFLICT, "Ya existe una carrera con ese nombre")
+    carrera = models.Carrera(**datos.model_dump())
+    db.add(carrera)
+    db.commit()
+    return _salida_carrera(db, carrera.id)
+
+
+@router.put("/carreras/{carrera_id}", response_model=schemas.CarreraOut)
+def actualizar_carrera(
+    carrera_id: int,
+    datos: schemas.CarreraCreate,
+    current_admin: models.Usuario = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """
+    Además de corregir el nombre, sirve para marcar la carrera como oficial
+    cuando el administrador termina de cargar el régimen de correlatividades
+    real en reemplazo del de ejemplo.
+    """
+    carrera = _carrera_o_404(db, carrera_id)
+    duplicada = (
+        db.query(models.Carrera)
+        .filter(models.Carrera.nombre == datos.nombre, models.Carrera.id != carrera_id)
+        .first()
+    )
+    if duplicada:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Ya existe otra carrera con ese nombre")
+    carrera.nombre = datos.nombre
+    carrera.plan = datos.plan
+    carrera.correlatividades_oficiales = datos.correlatividades_oficiales
+    db.commit()
+    return _salida_carrera(db, carrera.id)
 
 
 # ---------- CU-06: Materias ----------
@@ -14,14 +70,14 @@ router = APIRouter(prefix="/admin", tags=["Admin"])
 
 @router.get("/materias", response_model=list[schemas.MateriaOut])
 def listar_materias(
+    carrera_id: int | None = Query(default=None, description="Filtra por carrera"),
     current_admin: models.Usuario = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
-    return (
-        db.query(models.Materia)
-        .order_by(models.Materia.anio_carrera, models.Materia.codigo)
-        .all()
-    )
+    consulta = db.query(models.Materia)
+    if carrera_id is not None:
+        consulta = consulta.filter(models.Materia.carrera_id == carrera_id)
+    return consulta.order_by(models.Materia.anio_carrera, models.Materia.codigo).all()
 
 
 @router.post("/materias", response_model=schemas.MateriaOut, status_code=status.HTTP_201_CREATED)
@@ -30,10 +86,16 @@ def crear_materia(
     current_admin: models.Usuario = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
-    if db.query(models.Materia).filter(models.Materia.codigo == datos.codigo).first():
-        raise HTTPException(status.HTTP_409_CONFLICT, "Ya existe una materia con ese código")
-    if db.query(models.Materia).filter(models.Materia.nombre == datos.nombre).first():
-        raise HTTPException(status.HTTP_409_CONFLICT, "Ya existe una materia con ese nombre")
+    _carrera_o_404(db, datos.carrera_id)
+    de_la_carrera = db.query(models.Materia).filter(models.Materia.carrera_id == datos.carrera_id)
+    if de_la_carrera.filter(models.Materia.codigo == datos.codigo).first():
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Ya existe una materia con ese código en esta carrera"
+        )
+    if de_la_carrera.filter(models.Materia.nombre == datos.nombre).first():
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Ya existe una materia con ese nombre en esta carrera"
+        )
 
     materia = models.Materia(**datos.model_dump())
     db.add(materia)
@@ -53,19 +115,16 @@ def actualizar_materia(
     if not materia:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "La materia no existe")
 
-    duplicado_codigo = (
-        db.query(models.Materia)
-        .filter(models.Materia.codigo == datos.codigo, models.Materia.id != materia_id)
-        .first()
+    # Los duplicados se buscan dentro de la misma carrera. La carrera de una
+    # materia no se cambia: sus correlatividades e historial son de esa.
+    otras_de_la_carrera = db.query(models.Materia).filter(
+        models.Materia.carrera_id == materia.carrera_id, models.Materia.id != materia_id
     )
+    duplicado_codigo = otras_de_la_carrera.filter(models.Materia.codigo == datos.codigo).first()
     if duplicado_codigo:
         raise HTTPException(status.HTTP_409_CONFLICT, "Ya existe otra materia con ese código")
 
-    duplicado_nombre = (
-        db.query(models.Materia)
-        .filter(models.Materia.nombre == datos.nombre, models.Materia.id != materia_id)
-        .first()
-    )
+    duplicado_nombre = otras_de_la_carrera.filter(models.Materia.nombre == datos.nombre).first()
     if duplicado_nombre:
         raise HTTPException(status.HTTP_409_CONFLICT, "Ya existe otra materia con ese nombre")
 
@@ -142,10 +201,16 @@ def _crearia_ciclo(db: Session, materia_id: int, correlativa_id: int) -> bool:
 
 @router.get("/correlatividades", response_model=list[schemas.CorrelatividadOut])
 def listar_correlatividades(
+    carrera_id: int | None = Query(default=None, description="Filtra por carrera"),
     current_admin: models.Usuario = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
-    return db.query(models.Correlatividad).all()
+    consulta = db.query(models.Correlatividad)
+    if carrera_id is not None:
+        consulta = consulta.join(
+            models.Materia, models.Correlatividad.materia_id == models.Materia.id
+        ).filter(models.Materia.carrera_id == carrera_id)
+    return consulta.all()
 
 
 @router.post(
@@ -171,6 +236,11 @@ def crear_correlatividad(
     )
     if not correlativa:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "La materia correlativa no existe")
+    if materia.carrera_id != correlativa.carrera_id:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Las dos materias tienen que ser de la misma carrera",
+        )
 
     ya_existe = (
         db.query(models.Correlatividad)

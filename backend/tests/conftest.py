@@ -64,17 +64,30 @@ def client():
 
 
 @pytest.fixture
-def crear_usuario(db):
+def carrera(db):
+    """La carrera de los tests. Todo usuario y materia de prueba pertenece a esta
+    salvo que el test cree otra a propósito (para probar el aislamiento entre carreras)."""
+    c = models.Carrera(nombre="Carrera de prueba", correlatividades_oficiales=True)
+    db.add(c)
+    db.commit()
+    db.refresh(c)
+    return c
+
+
+@pytest.fixture
+def crear_usuario(db, carrera):
     """Crea un usuario directo en la base (sin pasar por /auth/register) para
     no depender del endpoint de registro en tests de otras cosas, y para
     poder crear admins (que /auth/register nunca crea a propósito)."""
 
-    def _crear(email, password="clave123", rol=models.RolEnum.ALUMNO, nombre="Usuario de prueba"):
+    def _crear(email, password="clave123", rol=models.RolEnum.ALUMNO, nombre="Usuario de prueba",
+               carrera_id=None):
         usuario = models.Usuario(
             nombre=nombre,
             email=email,
             password=security.hash_password(password),
             rol=rol,
+            carrera_id=carrera_id or carrera.id,
         )
         db.add(usuario)
         db.commit()
@@ -98,7 +111,7 @@ def headers_de(client):
 
 
 @pytest.fixture
-def materias_basicas(db):
+def materias_basicas(db, carrera):
     """
     Cadena M1 -> M2 -> M3 (año 1, 1, 2) pensada para ejercitar las dos
     dimensiones de una correlatividad:
@@ -110,9 +123,9 @@ def materias_basicas(db):
     puede_promocionar, ruta crítica y simulación sin repetir las 23 materias
     reales del plan.
     """
-    m1 = models.Materia(codigo="M1", nombre="Materia Uno", anio_carrera=1)
-    m2 = models.Materia(codigo="M2", nombre="Materia Dos", anio_carrera=1)
-    m3 = models.Materia(codigo="M3", nombre="Materia Tres", anio_carrera=2)
+    m1 = models.Materia(carrera_id=carrera.id, codigo="M1", nombre="Materia Uno", anio_carrera=1)
+    m2 = models.Materia(carrera_id=carrera.id, codigo="M2", nombre="Materia Dos", anio_carrera=1)
+    m3 = models.Materia(carrera_id=carrera.id, codigo="M3", nombre="Materia Tres", anio_carrera=2)
     db.add_all([m1, m2, m3])
     db.commit()
 

@@ -3,10 +3,31 @@ from pydantic import BaseModel, EmailStr, Field
 from .models import EstadoHistorial, RolEnum, RequisitoEnum, TipoCorrelatividad
 
 
+class CarreraResumen(BaseModel):
+    id: int
+    nombre: str
+    correlatividades_oficiales: bool
+
+    class Config:
+        from_attributes = True
+
+
+class CarreraOut(CarreraResumen):
+    plan: str | None = None
+    cantidad_materias: int = 0
+
+
+class CarreraCreate(BaseModel):
+    nombre: str = Field(min_length=1)
+    plan: str | None = None
+    correlatividades_oficiales: bool = False
+
+
 class UsuarioCreate(BaseModel):
     nombre: str
     email: EmailStr
     password: str
+    carrera_id: int
 
 
 class UsuarioOut(BaseModel):
@@ -14,9 +35,14 @@ class UsuarioOut(BaseModel):
     nombre: str
     email: EmailStr
     rol: RolEnum
+    carrera: CarreraResumen | None = None
 
     class Config:
         from_attributes = True
+
+
+class CambiarCarrera(BaseModel):
+    carrera_id: int
 
 
 class Token(BaseModel):
@@ -86,6 +112,7 @@ class DashboardResponse(BaseModel):
 
 
 class MateriaCreate(BaseModel):
+    carrera_id: int
     codigo: str = Field(min_length=1)
     nombre: str = Field(min_length=1)
     anio_carrera: int = Field(ge=1)
@@ -99,6 +126,7 @@ class MateriaUpdate(BaseModel):
 
 class MateriaOut(BaseModel):
     id: int
+    carrera_id: int
     codigo: str
     nombre: str
     anio_carrera: int

@@ -60,11 +60,18 @@ def register(datos: schemas.UsuarioCreate, db: Session = Depends(get_db)):
             status_code=status.HTTP_400_BAD_REQUEST, detail="El email ya está registrado"
         )
 
+    carrera = db.query(models.Carrera).filter(models.Carrera.id == datos.carrera_id).first()
+    if carrera is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="La carrera elegida no existe"
+        )
+
     nuevo_usuario = models.Usuario(
         nombre=datos.nombre,
         email=datos.email,
         password=security.hash_password(datos.password),
         rol=models.RolEnum.ALUMNO,
+        carrera_id=carrera.id,
     )
     db.add(nuevo_usuario)
     db.commit()
