@@ -1,0 +1,22 @@
+# Imagen para publicar ProyectAR en internet como un solo servicio (Render).
+# En desarrollo no se usa: docker compose sigue levantando base, backend y
+# frontend por separado, con los Dockerfile de cada carpeta.
+
+# 1. Se compila la interfaz. La API va a estar en el mismo dominio, bajo /api.
+FROM node:22-alpine AS interfaz
+WORKDIR /interfaz
+COPY frontend/package*.json ./
+RUN npm ci
+COPY frontend/ ./
+ENV VITE_API_URL=/api
+RUN npm run build
+
+# 2. El servidor, con la interfaz compilada adentro.
+FROM python:3.11-slim
+WORKDIR /app
+COPY backend/requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY backend/ .
+COPY --from=interfaz /interfaz/dist /app/interfaz
+ENV CARPETA_INTERFAZ=/app/interfaz
+CMD ["sh", "iniciar.sh"]

@@ -81,6 +81,10 @@ En `docs/planes/para-importar/` hay dos carreras listas para probarlo: Desarroll
 
 Una carrera también se puede **eliminar** con todas sus materias y correlatividades, salvo que algún usuario la tenga elegida o haya historial cargado en sus materias.
 
+## Publicar en internet
+
+La aplicación se puede publicar gratis en Render como un solo servicio (API en `/api`, interfaz en `/`) con una base PostgreSQL, a partir de `render.yaml`. Paso a paso, límites del plan gratuito y cómo darla de baja: [`docs/publicar-en-render.md`](docs/publicar-en-render.md).
+
 ## Crear el primer administrador
 
 `/auth/register` siempre crea cuentas de **alumno** (a propósito: nadie puede asignarse permisos de administrador desde la API). Para tener un administrador, registrá la cuenta normalmente desde la aplicación y después promovela:
@@ -97,7 +101,7 @@ El cambio es inmediato, sin volver a iniciar sesión (el rol se lee de la base e
 docker compose exec backend pytest -v
 ```
 
-La suite (125 tests, `backend/tests/`) cubre autenticación y control de rol, la máquina de estados del historial, el cálculo del grafo, la ruta crítica, el simulador, la administración del plan, el aislamiento entre carreras, la validez de los planes incluidos (que ninguno tenga ciclos), y la exportación e importación de planes en PDF, incluyendo casos borde. Usa su propia base SQLite en memoria, así que no toca los datos del contenedor de PostgreSQL.
+La suite (137 tests, `backend/tests/`) cubre autenticación y control de rol, la máquina de estados del historial, el cálculo del grafo, la ruta crítica, el simulador, la administración del plan, el aislamiento entre carreras, la validez de los planes incluidos (que ninguno tenga ciclos), la exportación e importación de planes en PDF y el arranque de la versión publicada, incluyendo casos borde. Usa su propia base SQLite en memoria, así que no toca los datos del contenedor de PostgreSQL.
 
 GitHub Actions ejecuta `pytest`, el lint (`oxlint`) y el build del frontend en cada Pull Request hacia `main` (`.github/workflows/ci.yml`).
 
