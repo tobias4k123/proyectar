@@ -459,6 +459,91 @@ MARKETING = {
 }
 
 
+# ─────────────────────────────────────────────────────────────────────────
+# Tecnicatura en Desarrollo de Software — 6 cuatrimestres + PP II anual
+# ─────────────────────────────────────────────────────────────────────────
+DESARROLLO_DE_SOFTWARE = {
+    "nombre": "Tecnicatura en Desarrollo de Software",
+    "plan": None,
+    "correlatividades_oficiales": False,
+    "materias": _por_cuatrimestre("DSW", [
+        ["Matemática I", "Informática I", "Inglés", "Introducción al Pensamiento Lógico"],
+        ["Introducción a la Programación", "Matemática II", "Sistemas Operativos", "Informática II"],
+        ["Programación I", "Inglés Técnico", "Base de Datos", "Análisis de Sistemas"],
+        ["Programación II", "Organización de la Empresa", "Diseño de Sistemas",
+         "Práctica Profesional I"],
+        # La Práctica Profesionalizante II es anual: ocupa todo el tercer año.
+        ["Práctica Profesionalizante II", "Programación Web", "Redes", "Diseño de Interfaces"],
+        ["Programación Mobile", "Marketing Profesional", "Taller de Testing"],
+    ]),
+    # Es la carrera más parecida a Análisis de Sistemas, así que donde las
+    # materias coinciden se repite el régimen oficial de esa carrera.
+    "correlatividades": [
+        *encadenada("Introducción a la Programación", "Introducción al Pensamiento Lógico"),
+        *para_el_final("Matemática II", "Matemática I"),
+        *para_el_final("Informática II", "Informática I"),
+        *encadenada("Programación I", "Introducción a la Programación"),
+        *encadenada("Inglés Técnico", "Inglés"),
+        *encadenada("Programación II", "Programación I"),
+        *encadenada("Diseño de Sistemas", "Análisis de Sistemas"),
+        *aprobada_para_cursar("Práctica Profesional I", "Programación I", "Análisis de Sistemas"),
+        *aprobada_para_cursar("Práctica Profesionalizante II", "Programación II",
+                              "Diseño de Sistemas", "Práctica Profesional I"),
+        *encadenada("Programación Web", "Programación II"),
+        # Una aplicación móvil consume los mismos servicios web que se
+        # construyen en Programación Web.
+        *encadenada("Programación Mobile", "Programación Web"),
+        *encadenada("Diseño de Interfaces", "Diseño de Sistemas"),
+        *encadenada("Taller de Testing", "Programación II"),
+    ],
+    "final_requiere_todo": "Práctica Profesionalizante II",
+}
+
+
+# ─────────────────────────────────────────────────────────────────────────
+# Tecnicatura en Ciencia de Datos e Inteligencia Artificial — 5 cuatrimestres
+# ─────────────────────────────────────────────────────────────────────────
+CIENCIA_DE_DATOS = {
+    "nombre": "Tecnicatura en Ciencia de Datos e Inteligencia Artificial",
+    "plan": None,
+    "correlatividades_oficiales": False,
+    "materias": _por_cuatrimestre("CDI", [
+        ["Matemática I", "Informática I", "Inglés", "Programación I",
+         "Comunicación, Tecnología y Sociedad"],
+        ["Matemática II", "Informática II", "Inteligencia Artificial", "Programación II"],
+        ["Programación III", "Inglés Técnico", "Base de Datos", "Ciencias de Datos"],
+        ["Programación IV", "Organización de la Empresa", "Minería de Datos",
+         "Práctica Profesionalizante I", "Machine Learning"],
+        ["Procesamiento de Imágenes", "Programación V", "Práctica Profesionalizante II",
+         "Procesamiento del Habla"],
+    ]),
+    "correlatividades": [
+        *para_el_final("Matemática II", "Matemática I"),
+        *para_el_final("Informática II", "Informática I"),
+        *encadenada("Inglés Técnico", "Inglés"),
+        # La línea de programación, una sobre otra.
+        *encadenada("Programación II", "Programación I"),
+        *encadenada("Programación III", "Programación II"),
+        *encadenada("Programación IV", "Programación III"),
+        *encadenada("Programación V", "Programación IV"),
+        # Ciencia de datos es estadística aplicada: parte de la matemática.
+        *encadenada("Ciencias de Datos", "Matemática II"),
+        *encadenada("Minería de Datos", "Ciencias de Datos"),
+        *para_el_final("Minería de Datos", "Base de Datos"),
+        # Aprender de datos junta las dos bases: los datos y la IA.
+        *encadenada("Machine Learning", "Ciencias de Datos"),
+        *encadenada("Machine Learning", "Inteligencia Artificial"),
+        *encadenada("Procesamiento de Imágenes", "Machine Learning"),
+        *encadenada("Procesamiento del Habla", "Machine Learning"),
+        *aprobada_para_cursar("Práctica Profesionalizante I", "Programación III", "Ciencias de Datos"),
+        *aprobada_para_cursar("Práctica Profesionalizante II", "Práctica Profesionalizante I",
+                              "Machine Learning", "Programación IV"),
+    ],
+    "final_requiere_todo": "Práctica Profesionalizante II",
+}
+
+
+# Las carreras que trae el sistema cargadas (las carga el seed).
 PLANES = [
     ANALISIS_DE_SISTEMAS,
     SOPORTE_IT,
@@ -467,6 +552,14 @@ PLANES = [
     HIDROCARBUROS,
     EDUCACION_FISICA,
     MARKETING,
+]
+
+# Estas dos NO las carga el seed a propósito: existen solo como PDF
+# (docs/planes/) para mostrar que un plan nuevo se suma importando su PDF
+# desde la administración.
+PLANES_PARA_IMPORTAR = [
+    DESARROLLO_DE_SOFTWARE,
+    CIENCIA_DE_DATOS,
 ]
 
 

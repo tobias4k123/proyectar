@@ -3,7 +3,7 @@ import networkx as nx
 import pytest
 
 from app import models
-from app.planes_de_estudio import PLANES, correlatividades_resueltas
+from app.planes_de_estudio import PLANES, PLANES_PARA_IMPORTAR, correlatividades_resueltas
 from app.seed_plan_estudios import cargar_planes_de_estudio
 
 
@@ -184,7 +184,7 @@ def test_alumno_no_crea_carreras(client, crear_usuario, headers_de):
 # ---------- Planes que trae el sistema ----------
 
 
-@pytest.mark.parametrize("plan", PLANES, ids=lambda p: p["nombre"])
+@pytest.mark.parametrize("plan", PLANES + PLANES_PARA_IMPORTAR, ids=lambda p: p["nombre"])
 def test_cada_plan_es_un_grafo_sin_ciclos(plan):
     # correlatividades_resueltas falla si una correlatividad nombra una
     # materia que no está en el plan.
