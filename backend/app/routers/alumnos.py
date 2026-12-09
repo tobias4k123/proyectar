@@ -12,12 +12,12 @@ router = APIRouter(prefix="/alumnos", tags=["Alumnos"])
 # venir tanto de REGULAR (rindió el final) como de CURSANDO directo
 # (promoción -- en IFES todas las materias son promocionables).
 # Notas mínimas del régimen de IFES. Rindiendo el final se aprueba con 4;
-# para promocionar sin rendirlo hace falta 8. Una nota más baja no es una
+# para promocionar sin rendirlo hace falta 7. Una nota más baja no es una
 # aprobación, así que no se puede cargar como tal: si desaprobó el final la
 # materia sigue regular, y si no le alcanzó para promocionar le queda
 # rendirlo.
 NOTA_MINIMA_FINAL = 4
-NOTA_MINIMA_PROMOCION = 8
+NOTA_MINIMA_PROMOCION = 7
 
 _ORIGENES_VALIDOS = {
     models.EstadoHistorial.CURSANDO: {None, models.EstadoHistorial.LIBRE, models.EstadoHistorial.CURSANDO},
