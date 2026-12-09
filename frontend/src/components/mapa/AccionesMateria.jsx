@@ -17,10 +17,10 @@ const estilosBotonCorregir =
 
 // Notas mínimas del régimen de IFES, las mismas que valida el backend en
 // `routers/alumnos.py`: rindiendo el final se aprueba con 4, y promocionar
-// sin rendirlo exige 8. Acá se repiten para avisar antes de mandar el
+// sin rendirlo exige 7. Acá se repiten para avisar antes de mandar el
 // pedido, pero la regla que vale es la del backend.
 const NOTA_MINIMA_FINAL = 4
-const NOTA_MINIMA_PROMOCION = 8
+const NOTA_MINIMA_PROMOCION = 7
 
 // Las transiciones de estado de una materia, con su pedido de nota y sus
 // errores. Vive en su propio componente porque lo usan dos lugares: el

@@ -221,23 +221,23 @@ def _aprobar(client, headers, materia_id, nota):
     )
 
 
-def test_promocionar_con_menos_de_ocho_falla(client, crear_usuario, headers_de, materias_basicas):
-    """Desde "cursando" aprobar es promocionar, y en IFES eso pide un 8."""
+def test_promocionar_con_menos_de_siete_falla(client, crear_usuario, headers_de, materias_basicas):
+    """Desde "cursando" aprobar es promocionar, y en IFES eso pide un 7."""
     crear_usuario("alumno@test.com")
     headers = headers_de("alumno@test.com")
     _cursar(client, headers, materias_basicas["m1"])
-    r = _aprobar(client, headers, materias_basicas["m1"], 7)
+    r = _aprobar(client, headers, materias_basicas["m1"], 6)
     assert r.status_code == 400
     assert "promocionar" in r.json()["detail"]
 
 
-def test_promocionar_con_ocho_funciona(client, crear_usuario, headers_de, materias_basicas):
+def test_promocionar_con_siete_funciona(client, crear_usuario, headers_de, materias_basicas):
     crear_usuario("alumno@test.com")
     headers = headers_de("alumno@test.com")
     _cursar(client, headers, materias_basicas["m1"])
-    r = _aprobar(client, headers, materias_basicas["m1"], 8)
+    r = _aprobar(client, headers, materias_basicas["m1"], 7)
     assert r.status_code == 200, r.text
-    assert r.json()["nota"] == 8
+    assert r.json()["nota"] == 7
 
 
 def test_aprobar_el_final_con_menos_de_cuatro_falla(
