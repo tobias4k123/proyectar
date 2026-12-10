@@ -16,7 +16,7 @@ async function manejarRespuesta(response) {
       useAuthStore.getState().logout()
       queryClient.clear()
     }
-    let detalle = 'Ocurrió un error inesperado. Intentá de nuevo.'
+    let detalle = 'Ocurrió un error inesperado. Intente nuevamente.'
     try {
       const cuerpo = await response.json()
       if (cuerpo?.detail) detalle = cuerpo.detail

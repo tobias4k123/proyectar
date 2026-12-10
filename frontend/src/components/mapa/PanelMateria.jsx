@@ -73,7 +73,7 @@ function PanelMateria({ indice, materia, enRutaCritica, onCerrar }) {
 
       {materia.estado === 'bloqueada' && faltanParaCursar.length > 0 && (
         <p className="mt-3 rounded-md bg-slate-50 dark:bg-slate-800 p-2.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-          Todavía no la podés cursar. Te falta {faltanParaCursar.map(textoFaltante).join(', y ')}.
+          Aún no está en condiciones de cursar esta materia. Le falta {faltanParaCursar.map(textoFaltante).join(', y ')}.
         </p>
       )}
 
@@ -81,15 +81,15 @@ function PanelMateria({ indice, materia, enRutaCritica, onCerrar }) {
         <RequisitoTodoElPlan requisitos={paraAprobar} />
       ) : (
         <>
-          <ListaRequisitos titulo="Para cursarla necesitás" requisitos={paraCursar} />
-          <ListaRequisitos titulo="Para aprobarla necesitás" requisitos={paraAprobar} />
+          <ListaRequisitos titulo="Requisitos para cursar" requisitos={paraCursar} />
+          <ListaRequisitos titulo="Requisitos para aprobar" requisitos={paraAprobar} />
         </>
       )}
 
       {habilita.length > 0 && (
         <div className="mt-4">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
-            Al aprobarla habilitás
+            Materias que habilita
           </h3>
           <ul className="mt-1.5 space-y-1">
             {habilita.map((destino) => (
@@ -154,14 +154,14 @@ function RequisitoTodoElPlan({ requisitos }) {
   return (
     <div className="mt-4">
       <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
-        Para aprobarla necesitás
+        Requisitos para aprobar
       </h3>
       <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-        Las {requisitos.length} materias del plan aprobadas.{' '}
+        Tener aprobadas las {requisitos.length} materias del plan.{' '}
         {faltantes.length === 0 ? (
-          <span className="font-medium text-[#0ca30c] dark:text-[#4ade80]">Ya las tenés todas.</span>
+          <span className="font-medium text-[#0ca30c] dark:text-[#4ade80]">Cumple con todas.</span>
         ) : (
-          <span className="font-medium text-slate-900 dark:text-slate-100">Te faltan {faltantes.length}.</span>
+          <span className="font-medium text-slate-900 dark:text-slate-100">Le faltan {faltantes.length}.</span>
         )}
       </p>
       {faltantes.length > 0 && (

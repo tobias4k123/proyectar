@@ -153,8 +153,8 @@ def _leer_archivo(db: Session, archivo: UploadFile) -> dict:
     if ya_existe:
         resultado["errores"].append({
             "fila": None,
-            "mensaje": f"Ya existe una carrera llamada «{ya_existe.nombre}». Si querés "
-                       "reemplazarla, eliminala primero.",
+            "mensaje": f"Ya existe una carrera llamada «{ya_existe.nombre}». Si desea "
+                       "reemplazarla, elimínela primero.",
         })
     return resultado
 

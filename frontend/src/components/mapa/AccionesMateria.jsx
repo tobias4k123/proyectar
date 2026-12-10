@@ -73,14 +73,14 @@ function AccionesMateria({ materia }) {
   function confirmarAprobacion() {
     const valor = Number(nota)
     if (!Number.isInteger(valor) || valor < 1 || valor > 10) {
-      setError('La nota tiene que ser un número entero del 1 al 10')
+      setError('La nota debe ser un número entero entre 1 y 10.')
       return
     }
     if (valor < notaMinima) {
       setError(
         promociona
-          ? `Para promocionar hace falta un ${notaMinima} o más. Con menos nota te queda rendir el final.`
-          : `Para aprobar el final hace falta un ${notaMinima} o más.`,
+          ? `Para promocionar se requiere una nota de ${notaMinima} o superior. Con una nota menor, deberá rendir el examen final.`
+          : `Para aprobar el examen final se requiere una nota de ${notaMinima} o superior.`,
       )
       return
     }
@@ -90,7 +90,7 @@ function AccionesMateria({ materia }) {
 
   function corregir() {
     const confirmado = window.confirm(
-      `¿Deshacer la carga de "${materia.nombre}"? Vas a tener que volver a cargarla si fue un error.`,
+      `¿Desea eliminar el registro de "${materia.nombre}"? La materia quedará sin registro y deberá cargarla nuevamente.`,
     )
     if (!confirmado) return
     setError(null)
@@ -153,7 +153,7 @@ function AccionesMateria({ materia }) {
             onClick={() => cambiarEstado('cursando')}
             className={estilosBotonSecundario}
           >
-            Empezar a cursar
+            Comenzar cursada
           </button>
         )}
 
@@ -195,7 +195,7 @@ function AccionesMateria({ materia }) {
             }}
             className={estilosBotonAprobar}
           >
-            Aprobar (rendí el final)
+            Aprobar (examen final)
           </button>
         )}
 
@@ -217,7 +217,7 @@ function AccionesMateria({ materia }) {
             onClick={corregir}
             className={estilosBotonCorregir}
           >
-            Corregir carga
+            Corregir registro
           </button>
         )}
       </div>

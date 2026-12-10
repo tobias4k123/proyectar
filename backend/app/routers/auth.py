@@ -57,7 +57,7 @@ def register(datos: schemas.UsuarioCreate, db: Session = Depends(get_db)):
     ya_existe = db.query(models.Usuario).filter(models.Usuario.email == datos.email).first()
     if ya_existe:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail="El email ya está registrado"
+            status_code=status.HTTP_400_BAD_REQUEST, detail="El correo electrónico ya está registrado"
         )
 
     carrera = db.query(models.Carrera).filter(models.Carrera.id == datos.carrera_id).first()
@@ -88,7 +88,7 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
     if not usuario or not security.verify_password(form_data.password, usuario.password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Email o contraseña incorrectos",
+            detail="Correo electrónico o contraseña incorrectos",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
