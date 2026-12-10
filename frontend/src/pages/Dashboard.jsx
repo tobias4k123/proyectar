@@ -19,8 +19,8 @@ function Dashboard() {
       <div>
         <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">Estado académico</h1>
         <p className="text-slate-600 dark:text-slate-400">
-          Resumen de tu avance en la carrera, calculado por el backend a partir
-          de tu historial académico.
+          Resumen de su avance en la carrera, elaborado a partir de su historial
+          académico.
         </p>
       </div>
 
@@ -34,7 +34,7 @@ function Dashboard() {
 
       {isError && (
         <div className="rounded-lg border border-[#d03b3b]/30 bg-[#d03b3b]/5 p-4 text-sm text-[#d03b3b] dark:text-[#f87171]">
-          No se pudo cargar tu resumen académico: {error.message}
+          No fue posible cargar su resumen académico: {error.message}
         </div>
       )}
 

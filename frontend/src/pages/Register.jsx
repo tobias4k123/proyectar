@@ -52,7 +52,7 @@ function Register() {
         </div>
         <div className="space-y-1">
           <label htmlFor="email" className="text-sm font-medium text-slate-700 dark:text-slate-300">
-            Email
+            Correo electrónico
           </label>
           <input
             id="email"
@@ -75,7 +75,7 @@ function Register() {
             required
           >
             <option value="" disabled>
-              {carreras.isLoading ? 'Cargando carreras…' : 'Elegí tu carrera'}
+              {carreras.isLoading ? 'Cargando carreras…' : 'Seleccione su carrera'}
             </option>
             {(carreras.data ?? []).map((carrera) => (
               <option key={carrera.id} value={carrera.id}>
@@ -85,7 +85,7 @@ function Register() {
           </select>
           {carreras.isError && (
             <p className="text-sm text-[#d03b3b] dark:text-[#f87171]">
-              No se pudieron cargar las carreras: {carreras.error.message}
+              No fue posible cargar las carreras: {carreras.error.message}
             </p>
           )}
         </div>
@@ -116,12 +116,12 @@ function Register() {
         </button>
       </form>
       <p className="text-center text-sm text-slate-600 dark:text-slate-400">
-        ¿Ya tenés cuenta?{' '}
+        ¿Ya tiene una cuenta?{' '}
         <Link
           to="/login"
           className="inline-flex min-h-10 items-center font-medium text-slate-900 dark:text-slate-100 underline sm:min-h-0"
         >
-          Ingresá
+          Inicie sesión
         </Link>
       </p>
     </section>

@@ -128,7 +128,7 @@ function Resumen({ datos }) {
       ) : (
         <p className="flex items-center gap-2 text-sm font-medium text-[#0a8a0a] dark:text-[#4ade80]">
           <CheckCircle2 size={16} aria-hidden="true" />
-          El plan es válido y no tiene ciclos. Revisalo y confirmá.
+          El plan es válido y no tiene ciclos. Revíselo y confirme.
         </p>
       )}
 

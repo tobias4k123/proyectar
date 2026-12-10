@@ -35,7 +35,7 @@ function CarreraActual({ onCambio }) {
       <div className="flex flex-wrap items-end justify-between gap-3 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
         <div className="min-w-0">
           <p className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            Tu carrera
+            Su carrera
           </p>
           <p className="font-semibold text-slate-900 dark:text-slate-100">{carrera.nombre}</p>
           {detalle?.plan && (
@@ -75,9 +75,9 @@ function CarreraActual({ onCambio }) {
         >
           <Info size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
           <p>
-            Las materias son las del plan de esta carrera, pero las correlatividades son{' '}
-            <strong>de ejemplo</strong>: el instituto no las publica. Usalas para explorar el
-            sistema, no para decidir qué cursar.
+            Las materias corresponden al plan de esta carrera, pero las correlatividades son{' '}
+            <strong>ilustrativas</strong>, ya que el instituto no las publica. Utilícelas solo como
+            referencia y no para decidir qué cursar.
           </p>
         </div>
       )}

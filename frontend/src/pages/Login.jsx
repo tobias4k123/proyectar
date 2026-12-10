@@ -29,11 +29,11 @@ function Login() {
 
   return (
     <section className="mx-auto max-w-sm space-y-6">
-      <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">Ingresar</h1>
+      <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">Iniciar sesión</h1>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-1">
           <label htmlFor="email" className="text-sm font-medium text-slate-700 dark:text-slate-300">
-            Email
+            Correo electrónico
           </label>
           <input
             id="email"
@@ -67,16 +67,16 @@ function Login() {
           disabled={mutation.isPending}
           className="w-full rounded-md bg-slate-900 dark:bg-slate-100 px-3 py-2 text-sm font-medium text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-white disabled:opacity-60"
         >
-          {mutation.isPending ? 'Ingresando…' : 'Ingresar'}
+          {mutation.isPending ? 'Iniciando sesión…' : 'Iniciar sesión'}
         </button>
       </form>
       <p className="text-center text-sm text-slate-600 dark:text-slate-400">
-        ¿No tenés cuenta?{' '}
+        ¿No tiene una cuenta?{' '}
         <Link
           to="/registro"
           className="inline-flex min-h-10 items-center font-medium text-slate-900 dark:text-slate-100 underline sm:min-h-0"
         >
-          Registrate
+          Regístrese
         </Link>
       </p>
     </section>

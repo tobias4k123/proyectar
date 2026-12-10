@@ -78,7 +78,7 @@ function ListaMaterias({ indice, rutaCriticaIds = [], onSeleccionar }) {
                   <div>
                     {materia.estado === 'bloqueada' ? (
                       <span className="text-xs text-slate-400 dark:text-slate-500">
-                        Todavía no cumplís las correlatividades
+                        No cumple las correlatividades requeridas
                       </span>
                     ) : (
                       <AccionesMateria materia={materia} />

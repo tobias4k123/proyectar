@@ -60,7 +60,7 @@ Las materias de todas las carreras son las del IFES. Las correlatividades de las
 
 > Si el paso 3 falla con `connection refused`, la base de datos todavía estaba arrancando: esperá unos segundos y repetilo.
 
-Listo. Abrí **http://localhost:3000**, tocá *Registrate* y creá tu cuenta.
+Listo. Abrí **http://localhost:3000**, tocá *Regístrese* y creá tu cuenta.
 
 | Servicio | URL |
 |---|---|

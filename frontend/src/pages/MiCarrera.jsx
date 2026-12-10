@@ -131,8 +131,8 @@ function MiCarrera() {
       <div>
         <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">Mi Carrera</h1>
         <p className="text-slate-600 dark:text-slate-400">
-          Tu plan de estudios completo. Tocá una materia para ver qué necesita, qué habilita y
-          cargar cómo venís con ella.
+          Plan de estudios completo de su carrera. Seleccione una materia para consultar sus
+          correlatividades, las materias que habilita y registrar su situación académica.
         </p>
       </div>
 
@@ -140,13 +140,13 @@ function MiCarrera() {
 
       {isLoading && (
         <div className="flex h-96 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-400 dark:text-slate-500">
-          Cargando tu carrera…
+          Cargando su carrera…
         </div>
       )}
 
       {isError && (
         <div className="rounded-lg border border-[#d03b3b]/30 bg-[#d03b3b]/5 p-4 text-sm text-[#d03b3b] dark:text-[#f87171]">
-          No se pudo cargar tu carrera: {error.message}
+          No fue posible cargar su carrera: {error.message}
         </div>
       )}
 
@@ -249,7 +249,7 @@ function MiCarrera() {
                   />
                 ) : (
                   <div className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 text-sm text-slate-400 dark:text-slate-500">
-                    Tocá una materia para ver sus correlatividades y cargar su estado.
+                    Seleccione una materia para consultar sus correlatividades y registrar su estado.
                   </div>
                 ))}
             </div>
@@ -298,20 +298,20 @@ function PanelSimulacion({ cantidad, onLimpiar, onSalir }) {
     <div className="rounded-lg border border-[#7c5fe0]/40 bg-[#7c5fe0]/5 p-4">
       <h2 className="flex items-center gap-1.5 text-sm font-semibold text-[#7c5fe0] dark:text-[#a78bfa]">
         <FlaskConical size={15} aria-hidden="true" />
-        Estás simulando
+        Modo simulación activo
       </h2>
       <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-        Tocá materias en el mapa para darlas por aprobadas y ver cómo cambiaría todo.{' '}
-        <strong className="font-medium text-slate-900 dark:text-slate-100">Nada de esto se guarda</strong> en tu
+        Seleccione materias en el mapa para considerarlas aprobadas y observar cómo se modificaría su plan.{' '}
+        <strong className="font-medium text-slate-900 dark:text-slate-100">Estos cambios no se guardan</strong> en su
         historial.
       </p>
       <p className="mt-1.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-        Solo podés marcar las que ya podrías cursar. Las bloqueadas se habilitan recién cuando
-        marcás su correlativa, y las flechas violetas muestran qué desbloqueó cada una.
+        Solo puede seleccionar las materias que ya está en condiciones de cursar. Las bloqueadas se
+        habilitan al seleccionar su correlativa; las flechas violetas indican qué materia habilitó cada una.
       </p>
       <p className="mt-2 text-xs font-medium text-slate-900 dark:text-slate-100">
         {cantidad === 0
-          ? 'Todavía no marcaste ninguna.'
+          ? 'Aún no seleccionó ninguna materia.'
           : `${cantidad} ${cantidad === 1 ? 'materia simulada' : 'materias simuladas'}.`}
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
@@ -322,7 +322,7 @@ function PanelSimulacion({ cantidad, onLimpiar, onSalir }) {
             className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
           >
             <RotateCcw size={12} aria-hidden="true" />
-            Empezar de nuevo
+            Reiniciar simulación
           </button>
         )}
         <button
@@ -346,14 +346,14 @@ function PanelRutaCritica({ materias, simulando }) {
       </h2>
       {materias.length === 0 ? (
         <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-400">
-          No te queda ninguna cadena de materias pendientes. ¡Terminaste el plan!
+          No quedan materias pendientes. Ha completado el plan de estudios.
         </p>
       ) : (
         <>
           <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-            La cadena más larga que te queda por delante: {materias.length}{' '}
-            {materias.length === 1 ? 'materia' : 'materias'}, una atrás de la otra.
-            {simulando && ' Recalculada con tu simulación.'}
+            Secuencia más larga de materias correlativas que le resta aprobar: {materias.length}{' '}
+            {materias.length === 1 ? 'materia' : 'materias'}.
+            {simulando && ' Calculada según la simulación actual.'}
           </p>
           <ol className="mt-2 space-y-1">
             {materias.map((materia, posicion) => (
@@ -391,7 +391,7 @@ function Leyenda({ mostrarRutaCritica }) {
           <line x1="0" y1="4" x2="16" y2="4" stroke="#cbd5e1" strokeWidth="2" />
           <path d="M 16 0 L 23 4 L 16 8 z" fill="#cbd5e1" />
         </svg>
-        La flecha va de la correlativa a la materia que la necesita
+        Cada flecha parte de una correlativa y apunta a la materia que la requiere
       </span>
       {mostrarRutaCritica && (
         <span className="flex items-center gap-1.5 border-l border-slate-200 dark:border-slate-800 pl-4 text-[#ea6c1f] dark:text-[#fb923c]">

@@ -63,7 +63,7 @@ function TarjetaMateria({
 
       {puedeAvanzar && (
         <span
-          title={materia.estado === 'regular' ? 'Podés rendir el final' : 'Podés promocionarla'}
+          title={materia.estado === 'regular' ? 'Puede rendir el examen final' : 'Puede promocionar esta materia'}
           className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow"
         >
           <Sparkles size={11} aria-hidden="true" />

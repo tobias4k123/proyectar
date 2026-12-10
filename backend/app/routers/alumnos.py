@@ -69,7 +69,7 @@ def actualizar_historial(
         .first()
     )
     if not materia:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "La materia no existe en tu carrera")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "La materia no pertenece a su carrera")
 
     registro = (
         db.query(models.HistorialAcademico)
@@ -81,14 +81,14 @@ def actualizar_historial(
 
     if estado_actual == models.EstadoHistorial.APROBADA:
         raise HTTPException(
-            status.HTTP_409_CONFLICT, "La materia ya está aprobada, no se puede modificar"
+            status.HTTP_409_CONFLICT, "La materia ya está aprobada y no puede modificarse"
         )
 
     if estado_actual not in _ORIGENES_VALIDOS[nuevo_estado]:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
-            f"No se puede pasar de '{estado_actual.value if estado_actual else 'sin cursar'}' "
-            f"a '{nuevo_estado.value}'",
+            f"No es posible pasar del estado '{estado_actual.value if estado_actual else 'sin cursar'}' "
+            f"al estado '{nuevo_estado.value}'",
         )
 
     if nuevo_estado == models.EstadoHistorial.CURSANDO:
@@ -96,12 +96,12 @@ def actualizar_historial(
         if estados[materia.id]["estado"] == "bloqueada":
             raise HTTPException(
                 status.HTTP_400_BAD_REQUEST,
-                "No cumplís las correlatividades para cursar esta materia",
+                "No cumple las correlatividades requeridas para cursar esta materia",
             )
 
     elif nuevo_estado == models.EstadoHistorial.APROBADA:
         if datos.nota is None:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Hace falta indicar la nota para aprobar")
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Debe indicar la nota para registrar la aprobación")
 
         # El mínimo depende de por dónde se llega a la aprobación: desde
         # "cursando" es una promoción, desde "regular" es haber rendido el
@@ -111,10 +111,10 @@ def actualizar_historial(
         if datos.nota < nota_minima:
             raise HTTPException(
                 status.HTTP_400_BAD_REQUEST,
-                f"Para promocionar hace falta un {nota_minima} o más; con menos nota te queda "
-                "rendir el final"
+                f"Para promocionar se requiere una nota de {nota_minima} o superior; con una nota "
+                "menor deberá rendir el examen final"
                 if promociona
-                else f"Para aprobar el final hace falta un {nota_minima} o más",
+                else f"Para aprobar el examen final se requiere una nota de {nota_minima} o superior",
             )
 
         # Aplica igual si viene de "regular" (rindió el final) o de
@@ -123,7 +123,7 @@ def actualizar_historial(
         if not grafo.puede_aprobar(db, current_user.id, materia.id):
             raise HTTPException(
                 status.HTTP_400_BAD_REQUEST,
-                "Todavía no cumplís las correlatividades para aprobar esta materia",
+                "Aún no cumple las correlatividades requeridas para aprobar esta materia",
             )
 
     if registro:
@@ -163,7 +163,7 @@ def eliminar_historial(
     )
     if not registro:
         raise HTTPException(
-            status.HTTP_404_NOT_FOUND, "No tenés un registro cargado para esa materia"
+            status.HTTP_404_NOT_FOUND, "No tiene un registro cargado para esa materia"
         )
     db.delete(registro)
     db.commit()
