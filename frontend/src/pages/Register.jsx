@@ -1,3 +1,5 @@
+// La pantalla para crear una cuenta. Siempre crea un alumno: un admin solo se crea desde el servidor.
+
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -12,13 +14,14 @@ function Register() {
   const setSesion = useAuthStore((state) => state.setSesion)
   const navigate = useNavigate()
 
+  // La lista de carreras para el selector (GET /carreras, la única ruta pública de datos).
   const carreras = useQuery({ queryKey: ['carreras'], queryFn: api.listarCarreras })
 
+  // Tres pedidos seguidos: registrarse, iniciar sesión y preguntar "¿quién soy?". Así el alumno
+  // entra directo, sin tener que loguearse después de registrarse.
   const mutation = useMutation({
     mutationFn: async () => {
       await api.registrar(nombre, email, password, Number(carreraId))
-      // El registro no devuelve token; iniciamos sesión enseguida para
-      // no pedirle al usuario que cargue las credenciales dos veces.
       const { access_token } = await api.login(email, password)
       const usuario = await api.obtenerUsuarioActual(access_token)
       return { access_token, usuario }
@@ -29,6 +32,7 @@ function Register() {
     },
   })
 
+  // Igual que en Login: frenamos la recarga del navegador y mandamos los datos con la mutation de arriba.
   function handleSubmit(event) {
     event.preventDefault()
     mutation.mutate()

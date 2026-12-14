@@ -1,3 +1,5 @@
+# La lista de carreras. Es la única ruta pública de datos: la necesita el formulario de registro.
+
 from fastapi import APIRouter, Depends
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -8,6 +10,7 @@ from ..database import get_db
 router = APIRouter(tags=["Carreras"])
 
 
+# Cada carrera con cuántas materias tiene. También la usa admin.py para devolver una carrera.
 def carreras_con_cantidad(db: Session) -> list[schemas.CarreraOut]:
     cantidades = dict(
         db.query(models.Materia.carrera_id, func.count(models.Materia.id))
@@ -26,10 +29,7 @@ def carreras_con_cantidad(db: Session) -> list[schemas.CarreraOut]:
     ]
 
 
+# Pública a propósito: quien se está registrando todavía no tiene token.
 @router.get("/carreras", response_model=list[schemas.CarreraOut])
 def listar_carreras(db: Session = Depends(get_db)):
-    """
-    Público a propósito: el formulario de registro lo necesita para que el
-    alumno elija su carrera antes de tener una cuenta.
-    """
     return carreras_con_cantidad(db)

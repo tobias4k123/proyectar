@@ -1,24 +1,25 @@
+// La tarjeta "Su carrera", con el selector para cambiar de carrera y el aviso de correlatividades
+// de ejemplo. Aparece en Inicio (Dashboard.jsx) y en Mi Carrera.
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Info } from 'lucide-react'
 import * as api from '../lib/apiClient'
 import { useAuthStore } from '../store/useAuthStore'
 import { useUsuarioActual } from '../lib/useUsuarioActual'
 
-// Qué carrera está viendo el alumno, la opción de cambiarla y, si las
-// correlatividades de esa carrera no son las oficiales, el aviso. El aviso
-// no es un detalle: un alumno que no lo lea podría planificar con datos que
-// no son los del régimen real.
 function CarreraActual({ onCambio }) {
   const token = useAuthStore((state) => state.token)
   const queryClient = useQueryClient()
   const usuario = useUsuarioActual()
   const carreras = useQuery({ queryKey: ['carreras'], queryFn: api.listarCarreras })
 
+  // Cambiar de carrera: PUT /alumnos/me/carrera. La respuesta trae el usuario actualizado y lo guardamos
+  // directo en la memoria. Después marcamos como viejos el mapa y el resumen para que se vuelvan a pedir
+  // con la carrera nueva. onCambio avisa a Mi Carrera para que limpie lo que tenía seleccionado.
   const cambio = useMutation({
     mutationFn: (carreraId) => api.cambiarCarrera(token, carreraId),
     onSuccess: (usuarioActualizado) => {
       queryClient.setQueryData(['usuario-actual'], usuarioActualizado)
-      // Todo lo que se calcula con el plan cambia con la carrera.
       queryClient.invalidateQueries({ queryKey: ['simulacion'] })
       queryClient.invalidateQueries({ queryKey: ['grafo'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
@@ -27,6 +28,8 @@ function CarreraActual({ onCambio }) {
   })
 
   const carrera = usuario.data?.carrera
+
+  // Mientras no sabemos la carrera del usuario no mostramos nada.
   if (!carrera) return null
   const detalle = carreras.data?.find((c) => c.id === carrera.id)
 
@@ -50,8 +53,6 @@ function CarreraActual({ onCambio }) {
               value={carrera.id}
               disabled={cambio.isPending}
               onChange={(event) => cambio.mutate(Number(event.target.value))}
-              // Sin un ancho fijo, el select toma el del nombre de carrera más
-              // largo y en un celular se sale de la pantalla.
               className="w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 py-2 text-sm text-slate-900 focus:border-slate-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 sm:w-80"
             >
               {carreras.data.map((opcion) => (
@@ -68,6 +69,7 @@ function CarreraActual({ onCambio }) {
         <p className="text-sm text-[#d03b3b] dark:text-[#f87171]">{cambio.error.message}</p>
       )}
 
+      {/* Si la carrera no tiene correlatividades oficiales (todas menos Análisis de Sistemas), avisamos que son de ejemplo. */}
       {!carrera.correlatividades_oficiales && (
         <div
           data-aviso-correlatividades

@@ -1,14 +1,8 @@
+// Cómo se ve cada estado de una materia: el nombre, el ícono y los colores (claro y oscuro).
+// Los estados son los que calcula grafo.py en el backend. Lo usan el mapa, la lista, el panel y el Inicio.
+
 import { CheckCircle2, BadgeCheck, Clock, Circle, Lock } from 'lucide-react'
 
-// Los 5 estados reales que calcula el backend (backend/app/grafo.py).
-// Config compartida por todo lo que muestra una materia -- el mapa, su
-// panel, la vista de lista y la leyenda -- para no repetir colores e
-// íconos en varios lugares y que quede todo consistente si se ajusta la
-// paleta.
-//
-// En modo oscuro los colores no se invierten: se usan versiones más claras
-// del mismo color, porque un verde o un azul saturados sobre fondo oscuro
-// pierden contraste y se leen peor que sobre fondo blanco.
 export const ESTADO_CONFIG = {
   aprobada: {
     label: 'Aprobada',
@@ -47,6 +41,7 @@ export const ESTADO_CONFIG = {
   },
 }
 
+// Si llega un estado que no conocemos, la mostramos como bloqueada.
 export function configDeEstado(estado) {
   return ESTADO_CONFIG[estado] ?? ESTADO_CONFIG.bloqueada
 }

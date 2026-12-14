@@ -1,14 +1,8 @@
-"""
-Lee un plan de estudios desde un PDF con el formato de `plan_pdf.py`.
+# Lee un plan de estudios desde un PDF con nuestro formato (el de plan_pdf.py), usando pdfplumber.
+# No adivina nada: si algo no está donde tiene que estar, lo anota como error con su fila.
+# Lo usan la vista previa y la importación de routers/admin.py, y devuelve el plan con la misma
+# forma que planes_de_estudio.py, así se guarda con la misma cargar_plan.
 
-No adivina nada: busca los datos de la carrera con la forma «Etiqueta: valor»
-y una tabla con las seis columnas del formato. Si algo no está donde tiene
-que estar, no lo inventa: lo informa como error, con la fila donde está,
-para que el administrador lo corrija antes de importar.
-
-Devuelve el plan con la misma forma que usan los planes de fábrica
-(`planes_de_estudio.py`), así la carga en la base es la misma función.
-"""
 import re
 from io import BytesIO
 
@@ -27,24 +21,29 @@ from .plan_pdf import (
     TODO_EL_PLAN,
 )
 
-TAMANIO_MAXIMO = 5 * 1024 * 1024  # 5 MB: un plan de estudios ocupa unos pocos kB
+# Límites para que nadie trabe el servidor con un archivo gigante. Un plan real ocupa pocos kB.
+TAMANIO_MAXIMO = 5 * 1024 * 1024
 PAGINAS_MAXIMAS = 20
 
 
+# Cuando el archivo directamente no se puede abrir. admin.py la convierte en un 400.
 class PdfIlegible(Exception):
     """El archivo no se puede leer como PDF (no es un PDF, o está dañado)."""
 
 
+# Limpia una celda de la tabla: sin saltos de línea ni espacios de más.
 def _normalizar(celda: str | None) -> str:
-    # Una celda con texto largo viene partida en renglones: se une con espacios.
     return " ".join((celda or "").split())
 
 
+# Busca un renglón "Etiqueta: valor" en el texto y devuelve el valor.
 def _dato(texto: str, etiqueta: str) -> str | None:
     encontrado = re.search(rf"^{re.escape(etiqueta)}:\s*(.+?)\s*$", texto, re.MULTILINE)
     return encontrado.group(1) if encontrado else None
 
 
+# Abre el PDF y saca el texto de la primera página (los tres datos) y las tablas de todas las páginas.
+# Controla el tamaño y la cantidad de páginas. Si pdfplumber falla de cualquier forma, es PdfIlegible.
 def _extraer(contenido: bytes):
     if len(contenido) > TAMANIO_MAXIMO:
         raise PdfIlegible("El archivo supera los 5 MB: no parece un plan de estudios.")
@@ -60,27 +59,20 @@ def _extraer(contenido: bytes):
             return texto, filas
     except PdfIlegible:
         raise
-    except Exception as error:  # pdfplumber no tiene una excepción propia: falla de muchas formas
+    except Exception as error:
         raise PdfIlegible("El archivo no es un PDF válido o está dañado.") from error
 
 
+# Lee y valida todo. Devuelve el plan leído, los errores (que impiden importar)
+# y las advertencias (cosas raras que no lo impiden).
 def leer_plan_pdf(contenido: bytes) -> dict:
-    """
-    Devuelve:
-      plan: nombre, plan, correlatividades_oficiales, materias, correlatividades
-            (lo que se pudo leer, aunque haya errores, para mostrarlo)
-      errores: lista de {fila, mensaje}; si no está vacía, no se puede importar
-      advertencias: cosas raras que no impiden importar
-
-    Lanza PdfIlegible si el archivo directamente no se puede abrir.
-    """
     texto, filas = _extraer(contenido)
     errores, advertencias = [], []
 
     def error(mensaje, fila=None):
         errores.append({"fila": fila, "mensaje": mensaje})
 
-    # ---------- Datos de la carrera ----------
+    # Los tres datos de arriba.
     nombre = _dato(texto, ETIQUETA_CARRERA)
     plan = _dato(texto, ETIQUETA_PLAN)
     tipo_correlatividades = _dato(texto, ETIQUETA_CORRELATIVIDADES)
@@ -92,8 +84,7 @@ def leer_plan_pdf(contenido: bytes) -> dict:
             f"no «{tipo_correlatividades}»."
         )
 
-    # ---------- Tabla ----------
-    # El encabezado se repite en cada página: se descarta donde aparezca.
+    # La tabla. Como el encabezado se repite en cada página, lo sacamos donde aparezca.
     filas = [fila for fila in filas if fila != COLUMNAS and any(fila)]
     if not filas:
         error(
@@ -103,6 +94,8 @@ def leer_plan_pdf(contenido: bytes) -> dict:
 
     materias, vistos_codigo, vistos_nombre = [], {}, {}
     celdas_de_correlativas = []
+
+    # Fila por fila: seis columnas, código y nombre sin repetir, y un año que sea número.
     for numero, fila in enumerate(filas, start=1):
         if len(fila) != len(COLUMNAS):
             error(f"La fila tiene {len(fila)} columnas y el formato pide {len(COLUMNAS)}.", numero)
@@ -125,13 +118,13 @@ def leer_plan_pdf(contenido: bytes) -> dict:
         materias.append((codigo, nombre_materia, int(anio_texto)))
         celdas_de_correlativas.append((numero, codigo, correlativas))
 
-    # ---------- Correlatividades ----------
+    # Las correlatividades: cada código tiene que existir en el plan, y "Todo el plan" solo vale para el final.
+    # Si una materia pide otra de un año posterior, es raro pero no imposible: queda como advertencia.
     codigos = [codigo for codigo, _, _ in materias]
     anio_de = {codigo: anio for codigo, _, anio in materias}
     nombre_de = {codigo: nombre for codigo, nombre, _ in materias}
 
     def materia(codigo):
-        # Con el nombre al lado, el error se entiende sin buscar el código.
         return f"{codigo} ({nombre_de[codigo]})" if codigo in nombre_de else codigo
     correlatividades = []
     for numero, codigo, celdas in celdas_de_correlativas:
@@ -159,8 +152,8 @@ def leer_plan_pdf(contenido: bytes) -> dict:
                                        f"{materia(correlativa)}, que es de {anio_de[correlativa]}.º.",
                         })
 
-    # Una dependencia circular haría imposible cursar la carrera: es la misma
-    # regla que aplica el panel al cargar correlatividades una por una.
+    # Un ciclo haría imposible cursar la carrera. Armamos el grafo con NetworkX y, si hay uno,
+    # find_cycle nos dice cuál para mostrarlo en el error. Es la misma regla de _crearia_ciclo en admin.py.
     grafo = nx.DiGraph()
     grafo.add_nodes_from(codigos)
     grafo.add_edges_from((correlativa, materia) for materia, correlativa, _, _ in correlatividades)
@@ -171,6 +164,7 @@ def leer_plan_pdf(contenido: bytes) -> dict:
             "cursar: " + " → ".join(materia(c) for c in ciclo + ciclo[:1]) + "."
         )
 
+    # Devolvemos el plan aunque tenga errores, para mostrar en la vista previa lo que sí se pudo leer.
     return {
         "plan": {
             "nombre": nombre or "",

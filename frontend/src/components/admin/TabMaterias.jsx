@@ -1,3 +1,5 @@
+// La pestaña Materias del panel de administración: la tabla de materias de la carrera, con editar y borrar.
+
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Pencil, Trash2, Plus } from 'lucide-react'
@@ -5,33 +7,29 @@ import * as api from '../../lib/apiClient'
 import { useAuthStore } from '../../store/useAuthStore'
 import ModalMateria from './ModalMateria'
 
-// Los botones de ícono se tocan con el dedo en celular: 40px de lado, que
-// es el mínimo cómodo, y 32px desde `sm` para arriba, donde hay mouse.
 const BOTON_ICONO =
   'inline-flex items-center justify-center min-h-10 min-w-10 sm:min-h-8 sm:min-w-8 rounded-md border border-slate-300 dark:border-slate-700'
 
-// La lista no es una tabla: en celular cada materia se apila en una sola
-// columna y recién desde `sm` pasa a las cuatro (código · nombre · año ·
-// acciones). Con una tabla, la columna de acciones quedaba cortada contra
-// el borde y los botones de borrar eran inalcanzables en pantallas chicas.
 const COLUMNAS = 'sm:grid-cols-[7rem_minmax(0,1fr)_4rem_auto]'
 
 function TabMaterias({ materiasQuery, carreraId }) {
   const token = useAuthStore((state) => state.token)
   const queryClient = useQueryClient()
-  const [modal, setModal] = useState(null) // null | 'crear' | materia a editar
+  const [modal, setModal] = useState(null)
   const [error, setError] = useState(null)
 
+  // Después de cualquier cambio, marcamos como viejo todo lo que muestra materias: las dos pestañas,
+  // la lista de carreras (por la cantidad de materias) y el mapa de los alumnos.
   function invalidar() {
     queryClient.invalidateQueries({ queryKey: ['admin', 'materias'] })
     queryClient.invalidateQueries({ queryKey: ['admin', 'correlatividades'] })
-    // la cantidad de materias de cada carrera
     queryClient.invalidateQueries({ queryKey: ['carreras'] })
-    // las materias también afectan al gráfico del alumno
     queryClient.invalidateQueries({ queryKey: ['grafo'] })
     queryClient.invalidateQueries({ queryKey: ['simulacion'] })
   }
 
+  // Borrar una materia: DELETE /admin/materias/{id}. Si es correlativa de otra o tiene historial,
+  // el backend responde 409 y mostramos el motivo arriba de la tabla.
   const eliminar = useMutation({
     mutationFn: (materiaId) => api.eliminarMateria(token, materiaId),
     onSuccess: () => {
@@ -134,6 +132,7 @@ function TabMaterias({ materiasQuery, carreraId }) {
         </div>
       )}
 
+      {/* El mismo modal sirve para crear y para editar (ModalMateria.jsx). */}
       {modal && (
         <ModalMateria
           materia={modal === 'crear' ? null : modal}

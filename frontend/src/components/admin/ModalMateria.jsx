@@ -1,3 +1,6 @@
+// El formulario para crear o editar una materia. Lo abre TabMaterias.
+// Si recibe una materia es edición (PUT); si no, es una nueva (POST) en la carrera elegida.
+
 import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { X } from 'lucide-react'
@@ -12,6 +15,7 @@ function ModalMateria({ materia, carreraId, onCerrar, onGuardado }) {
   const [nombre, setNombre] = useState(materia?.nombre ?? '')
   const [anioCarrera, setAnioCarrera] = useState(materia?.anio_carrera ?? 1)
 
+  // Si el código o el nombre ya existen en la carrera, el backend responde 409 y el error aparece en el modal.
   const mutation = useMutation({
     mutationFn: () => {
       const body = { codigo, nombre, anio_carrera: Number(anioCarrera) }

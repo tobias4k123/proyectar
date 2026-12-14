@@ -1,4 +1,5 @@
-"""Varias carreras: cada alumno ve y carga solo el plan de su carrera."""
+# Pruebas de varias carreras: aislamiento entre carreras, cambio de carrera, el ABM y los 9 planes.
+
 import networkx as nx
 import pytest
 
@@ -7,9 +8,9 @@ from app.planes_de_estudio import PLANES, PLANES_PARA_IMPORTAR, correlatividades
 from app.seed_plan_estudios import cargar_planes_de_estudio
 
 
+# Una segunda carrera, para probar que lo de una no se mezcla con la otra.
 @pytest.fixture
 def otra_carrera(db):
-    """Una segunda carrera con una materia que se llama igual que una de la primera."""
     c = models.Carrera(nombre="Otra carrera", correlatividades_oficiales=False)
     db.add(c)
     db.commit()
@@ -19,15 +20,14 @@ def otra_carrera(db):
     return {"carrera": c.id, "materia": m.id}
 
 
+# Un administrador con su token.
 @pytest.fixture
 def admin_headers(crear_usuario, headers_de):
     crear_usuario("admin@test.com", rol=models.RolEnum.ADMIN)
     return headers_de("admin@test.com")
 
 
-# ---------- Listado y registro ----------
-
-
+# /carreras no pide token y trae la cantidad de materias de cada una.
 def test_listar_carreras_es_publico_y_cuenta_materias(client, carrera, materias_basicas, otra_carrera):
     r = client.get("/carreras")
     assert r.status_code == 200
@@ -37,6 +37,7 @@ def test_listar_carreras_es_publico_y_cuenta_materias(client, carrera, materias_
     assert por_nombre["Otra carrera"]["correlatividades_oficiales"] is False
 
 
+# Registrarse sin carrera: 422 (lo frena Pydantic).
 def test_registro_sin_carrera_falla(client):
     r = client.post(
         "/auth/register",
@@ -45,6 +46,7 @@ def test_registro_sin_carrera_falla(client):
     assert r.status_code == 422
 
 
+# Registrarse con una carrera que no existe: 400 (lo frena auth.py).
 def test_registro_con_carrera_inexistente_falla(client):
     r = client.post(
         "/auth/register",
@@ -53,6 +55,7 @@ def test_registro_con_carrera_inexistente_falla(client):
     assert r.status_code == 400
 
 
+# /auth/me trae la carrera del alumno.
 def test_me_devuelve_la_carrera(client, crear_usuario, headers_de, carrera):
     crear_usuario("alumno@test.com")
     r = client.get("/auth/me", headers=headers_de("alumno@test.com"))
@@ -63,9 +66,7 @@ def test_me_devuelve_la_carrera(client, crear_usuario, headers_de, carrera):
     }
 
 
-# ---------- Aislamiento entre carreras ----------
-
-
+# El grafo solo tiene las materias de su carrera.
 def test_el_grafo_solo_trae_la_carrera_del_alumno(
     client, crear_usuario, headers_de, materias_basicas, otra_carrera
 ):
@@ -76,6 +77,7 @@ def test_el_grafo_solo_trae_la_carrera_del_alumno(
     assert otra_carrera["materia"] not in ids
 
 
+# No se puede cargar una materia de otra carrera: 404.
 def test_no_se_carga_historial_de_otra_carrera(
     client, crear_usuario, headers_de, materias_basicas, otra_carrera
 ):
@@ -88,6 +90,7 @@ def test_no_se_carga_historial_de_otra_carrera(
     assert r.status_code == 404
 
 
+# Tampoco se puede simular con una materia de otra carrera.
 def test_no_se_simula_una_materia_de_otra_carrera(
     client, crear_usuario, headers_de, materias_basicas, otra_carrera
 ):
@@ -100,6 +103,7 @@ def test_no_se_simula_una_materia_de_otra_carrera(
     assert r.status_code == 404
 
 
+# Cambiar de carrera y volver: el historial sigue ahí.
 def test_cambiar_de_carrera_conserva_el_historial(
     client, crear_usuario, headers_de, carrera, materias_basicas, otra_carrera
 ):
@@ -116,22 +120,21 @@ def test_cambiar_de_carrera_conserva_el_historial(
     assert client.get("/alumnos/me/dashboard", headers=h).json()["cursando"] == 1
 
 
+# Cambiar a una carrera que no existe: 404.
 def test_cambiar_a_carrera_inexistente(client, crear_usuario, headers_de):
     crear_usuario("alumno@test.com")
     r = client.put("/alumnos/me/carrera", json={"carrera_id": 999}, headers=headers_de("alumno@test.com"))
     assert r.status_code == 404
 
 
-# ---------- Administración por carrera ----------
-
-
+# El panel filtra las materias por carrera.
 def test_admin_filtra_materias_por_carrera(client, admin_headers, materias_basicas, otra_carrera):
     r = client.get("/admin/materias", params={"carrera_id": otra_carrera["carrera"]}, headers=admin_headers)
     assert [m["id"] for m in r.json()] == [otra_carrera["materia"]]
 
 
+# Dos carreras pueden tener una materia con el mismo nombre.
 def test_mismo_nombre_en_dos_carreras_se_permite(client, admin_headers, otra_carrera, carrera):
-    # "Materia Uno" ya existe en la otra carrera: en esta no choca.
     r = client.post(
         "/admin/materias",
         json={"carrera_id": carrera.id, "codigo": "M1", "nombre": "Materia Uno", "anio_carrera": 1},
@@ -140,6 +143,7 @@ def test_mismo_nombre_en_dos_carreras_se_permite(client, admin_headers, otra_car
     assert r.status_code == 201, r.text
 
 
+# Una correlatividad entre materias de dos carreras distintas: 400.
 def test_correlatividad_entre_carreras_se_rechaza(client, admin_headers, materias_basicas, otra_carrera):
     r = client.post(
         "/admin/correlatividades",
@@ -154,6 +158,7 @@ def test_correlatividad_entre_carreras_se_rechaza(client, admin_headers, materia
     assert r.status_code == 400
 
 
+# Crear una carrera y marcarla como oficial.
 def test_admin_crea_y_marca_oficial_una_carrera(client, admin_headers):
     r = client.post("/admin/carreras", json={"nombre": "Carrera nueva"}, headers=admin_headers)
     assert r.status_code == 201, r.text
@@ -170,24 +175,22 @@ def test_admin_crea_y_marca_oficial_una_carrera(client, admin_headers):
     assert r.json()["correlatividades_oficiales"] is True
 
 
+# Una carrera con un nombre que ya existe: 409.
 def test_carrera_con_nombre_repetido(client, admin_headers, carrera):
     r = client.post("/admin/carreras", json={"nombre": "Carrera de prueba"}, headers=admin_headers)
     assert r.status_code == 409
 
 
+# Un alumno no puede crear carreras: 403.
 def test_alumno_no_crea_carreras(client, crear_usuario, headers_de):
     crear_usuario("alumno@test.com")
     r = client.post("/admin/carreras", json={"nombre": "X"}, headers=headers_de("alumno@test.com"))
     assert r.status_code == 403
 
 
-# ---------- Planes que trae el sistema ----------
-
-
+# Cada uno de los 9 planes no tiene ciclos (corre una vez por plan).
 @pytest.mark.parametrize("plan", PLANES + PLANES_PARA_IMPORTAR, ids=lambda p: p["nombre"])
 def test_cada_plan_es_un_grafo_sin_ciclos(plan):
-    # correlatividades_resueltas falla si una correlatividad nombra una
-    # materia que no está en el plan.
     correlatividades = correlatividades_resueltas(plan)
     G = nx.DiGraph()
     G.add_nodes_from(codigo for codigo, _, _ in plan["materias"])
@@ -197,12 +200,14 @@ def test_cada_plan_es_un_grafo_sin_ciclos(plan):
     assert len(claves) == len(set(claves)), "hay una correlatividad repetida"
 
 
+# Análisis de Sistemas conserva sus 45 correlatividades oficiales.
 def test_el_plan_oficial_conserva_sus_45_correlatividades():
     oficial = next(p for p in PLANES if p["correlatividades_oficiales"])
     assert len(oficial["materias"]) == 23
     assert len(correlatividades_resueltas(oficial)) == 45
 
 
+# Cargar los planes dos veces no duplica nada.
 def test_la_carga_de_planes_es_idempotente(db):
     primera = cargar_planes_de_estudio(db)
     segunda = cargar_planes_de_estudio(db)
@@ -211,9 +216,8 @@ def test_la_carga_de_planes_es_idempotente(db):
     assert db.query(models.Carrera).count() == 7
 
 
+# La ruta crítica se calcula con el plan de la carrera del alumno.
 def test_ruta_critica_de_otra_carrera(client, db, headers_de):
-    """La ruta crítica se calcula con el plan de la carrera elegida, y cada
-    materia de la cadena es correlativa de la siguiente."""
     cargar_planes_de_estudio(db)
     hidrocarburos = db.query(models.Carrera).filter_by(nombre="Tecnicatura Superior en Hidrocarburos").one()
     client.post(

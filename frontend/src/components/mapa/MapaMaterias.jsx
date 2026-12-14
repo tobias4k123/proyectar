@@ -1,21 +1,18 @@
+// El mapa de correlatividades de Mi Carrera: las tarjetas de las materias y las flechas entre ellas.
+// Las posiciones las calcula lib/mapaMaterias.js; acá solo las dibujamos y decidimos los colores.
+
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { construirMapa } from '../../lib/mapaMaterias'
 import TarjetaMateria from './TarjetaMateria'
 
-// Los dos grises salen de variables CSS (ver index.css) para que cambien
-// solos en modo oscuro: el <svg> recibe colores como atributos, no como
-// clases de Tailwind. El naranja de la ruta crítica y el violeta del
-// simulador se mantienen igual en los dos modos, porque son marcas de
-// significado y no parte del fondo.
+// Los colores de las flechas. Los dos primeros son variables de CSS (index.css) porque cambian con el modo oscuro.
 const COLOR_LINEA = 'var(--linea-mapa)'
 const COLOR_LINEA_ACTIVA = 'var(--linea-mapa-activa)'
 const COLOR_RUTA_CRITICA = '#ea6c1f'
 const COLOR_SIMULADO = '#7c5fe0'
 
-// Cuánto mide un rem y cuánto ancho tiene el mapa para ocupar. Las dos
-// cosas cambian con el tamaño de la ventana: el tamaño de letra de la raíz
-// se adapta a la pantalla (ver index.css) y de ahí sale la escala de toda
-// la interfaz, incluido este mapa.
+// Mide el ancho disponible y el tamaño de letra, y vuelve a medir si cambia el tamaño de la ventana
+// (ResizeObserver). Con eso construirMapa acomoda el mapa a la pantalla.
 function useMedidasDelMapa() {
   const contenedorRef = useRef(null)
   const [medidas, setMedidas] = useState({ pxPorRem: 16, ancho: 0 })
@@ -37,14 +34,6 @@ function useMedidasDelMapa() {
   return [contenedorRef, medidas]
 }
 
-// El mapa completo: las materias ubicadas por año y las líneas de
-// correlatividad dibujadas en un <svg> que va por detrás de las tarjetas.
-//
-// Las líneas que se dibujan son muchas menos que las correlatividades que
-// hay: las de las materias que exigen casi todo el plan no se dibujan (se
-// explican con un cartel) y las dos correlatividades de un mismo par --
-// la de cursada y la del final -- se muestran como una sola línea. Sobre el
-// plan real eso lleva el mapa de 45 líneas a 11.
 function MapaMaterias({
   indice,
   seleccionId,
@@ -54,6 +43,8 @@ function MapaMaterias({
   onSeleccionar,
 }) {
   const [contenedorRef, { pxPorRem, ancho: anchoDisponible }] = useMedidasDelMapa()
+
+  // Recalculamos el mapa solo si cambia el grafo o las medidas.
   const mapa = useMemo(
     () => construirMapa(indice, pxPorRem, anchoDisponible),
     [indice, pxPorRem, anchoDisponible],
@@ -62,10 +53,7 @@ function MapaMaterias({
   const enRutaCritica = useMemo(() => new Set(rutaCriticaIds), [rutaCriticaIds])
   const simuladas = useMemo(() => new Set(simuladasIds), [simuladasIds])
 
-  // Los tramos de la ruta crítica son los pares consecutivos de la cadena
-  // que devuelve el backend. Un tramo que llegue a una materia que exige
-  // casi todo el plan no tiene línea dibujada: ahí el resaltado queda en la
-  // insignia de la tarjeta.
+  // Los tramos de la ruta crítica, como pares "origen-destino", para pintar esas flechas de naranja.
   const tramosCriticos = useMemo(() => {
     const tramos = new Set()
     for (let i = 0; i < rutaCriticaIds.length - 1; i++) {
@@ -74,8 +62,7 @@ function MapaMaterias({
     return tramos
   }, [rutaCriticaIds])
 
-  // Con una materia seleccionada, se resaltan sus líneas y se apaga todo lo
-  // que no tenga que ver con ella.
+  // Al elegir una materia, nos quedamos con ella y sus vecinas directas; el resto se ve más apagado.
   const relacionadas = useMemo(() => {
     if (!seleccionId) return null
     const ids = new Set([seleccionId])
@@ -99,6 +86,7 @@ function MapaMaterias({
           height={mapa.alto}
           aria-hidden="true"
         >
+          {/* Las puntas de flecha, una por color. */}
           <defs>
             {[
               ['punta-linea', COLOR_LINEA],
@@ -125,13 +113,11 @@ function MapaMaterias({
             const activa =
               seleccionId !== null &&
               (conexion.origenId === seleccionId || conexion.destinoId === seleccionId)
-            // En el simulador se resalta lo que sale de cada materia dada
-            // por aprobada: así se ve de dónde viene cada materia que se
-            // acaba de habilitar, en vez de que aparezca sin explicación.
             const desdeSimulada = simuladas.has(conexion.origenId)
             const critica = tramosCriticos.has(conexion.id)
             const apagada = seleccionId !== null && !activa
 
+            // El color de cada flecha. Manda la selección, después la simulación (violeta) y después la ruta crítica (naranja).
             let color = COLOR_LINEA
             let marcador = 'punta-linea'
             if (activa) {
@@ -169,6 +155,8 @@ function MapaMaterias({
           </p>
         ))}
 
+        {/* Las tarjetas van encima del SVG, cada una en su posición. En la simulación se deshabilitan las bloqueadas
+           y las aprobadas de verdad. */}
         {mapa.materias.map(({ materia, x, y }) => (
           <TarjetaMateria
             key={materia.materia_id}
@@ -180,9 +168,6 @@ function MapaMaterias({
             atenuada={Boolean(relacionadas) && !relacionadas.has(materia.materia_id)}
             requiereTodo={indice.requierenTodo.has(materia.materia_id)}
             enRutaCritica={enRutaCritica.has(materia.materia_id)}
-            // En el simulador solo tiene sentido tocar lo que hoy se
-            // podría cursar: dar por aprobada una materia bloqueada sería
-            // simular algo que no puede pasar.
             deshabilitada={
               modoSimulacion &&
               (materia.estado === 'bloqueada' ||

@@ -1,11 +1,9 @@
-# Blueprint de Render: describe el servicio y la base de datos para que
-# Render los cree solos. Todo en el plan gratuito.
+# El "Blueprint" de Render: describe el servicio y la base para que Render los cree solos.
+# Todo en el plan gratuito. El paso a paso para publicar está en docs/publicar-en-render.md.
 #
 # - Un servicio web (Docker) que atiende la API en /api y la interfaz en /.
-# - Una base PostgreSQL. Ojo: la base gratuita vence a los 30 días de
-#   creada y después se borra con todos sus datos.
-#
-# Paso a paso para publicar: docs/publicar-en-render.md
+# - Una base PostgreSQL. Ojo: la base gratuita vence a los 30 días de creada
+#   y después se borra con todos sus datos.
 
 services:
   - type: web
@@ -13,20 +11,23 @@ services:
     runtime: docker
     plan: free
     region: virginia
+    # La imagen sale de Dockerfile.render (no de los Dockerfile de desarrollo).
     dockerfilePath: ./Dockerfile.render
+    # Render pregunta acá para saber si el servicio está vivo (es el "/" de main.py, montado bajo /api).
     healthCheckPath: /api/
     envVars:
+      # La dirección de la base la completa Render con la base de abajo.
       - key: DATABASE_URL
         fromDatabase:
           name: proyectar-db
           property: connectionString
-      # Clave para firmar los tokens: la genera Render, nadie la escribe.
+      # La clave para firmar los tokens: la genera Render y nadie la escribe.
       - key: SECRET_KEY
         generateValue: true
       - key: ACCESS_TOKEN_EXPIRE_MINUTES
         value: "60"
-      # El administrador inicial. Render pide los valores al crear el
-      # Blueprint: no se escriben en el repositorio.
+      # El administrador inicial (lo crea crear_admin.py al arrancar). Render pide los valores
+      # al crear el Blueprint: sync: false hace que nunca queden escritos en el repositorio.
       - key: ADMIN_EMAIL
         sync: false
       - key: ADMIN_PASSWORD

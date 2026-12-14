@@ -1,3 +1,5 @@
+// La pantalla de inicio de sesión.
+
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
@@ -10,6 +12,8 @@ function Login() {
   const setSesion = useAuthStore((state) => state.setSesion)
   const navigate = useNavigate()
 
+  // Al enviar hacemos dos pedidos seguidos (apiClient.js): el login, que devuelve el token,
+  // y /auth/me, para saber nombre, rol y carrera. Con eso guardamos la sesión y vamos al Inicio.
   const mutation = useMutation({
     mutationFn: async () => {
       const { access_token } = await api.login(email, password)
@@ -22,6 +26,7 @@ function Login() {
     },
   })
 
+  // preventDefault evita que el navegador recargue la página al enviar el formulario: el envío lo hacemos nosotros.
   function handleSubmit(event) {
     event.preventDefault()
     mutation.mutate()
@@ -58,6 +63,7 @@ function Login() {
           />
         </div>
 
+        {/* Si algo falla, mostramos el mensaje que mandó el backend (por ejemplo "Correo electrónico o contraseña incorrectos"). */}
         {mutation.isError && (
           <p className="text-sm text-[#d03b3b] dark:text-[#f87171]">{mutation.error.message}</p>
         )}

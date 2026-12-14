@@ -1,3 +1,6 @@
+// La pestaña Correlatividades del panel de administración: la lista de correlatividades de la carrera
+// y el botón para agregar una nueva (ModalCorrelatividad.jsx).
+
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Trash2, Plus } from 'lucide-react'
@@ -8,9 +11,6 @@ import ModalCorrelatividad from './ModalCorrelatividad'
 const TIPO_LABEL = { cursar: 'Para cursar', final: 'Para el final' }
 const REQUIERE_LABEL = { cursada: 'cursada', aprobada: 'aprobada' }
 
-// Mismo criterio que en la pestaña de materias: botones de 40px en celular,
-// 32px desde `sm`, y la lista apilada en pantallas chicas en vez de una
-// tabla cuya última columna quedaba fuera de pantalla.
 const BOTON_ICONO =
   'inline-flex items-center justify-center min-h-10 min-w-10 sm:min-h-8 sm:min-w-8 rounded-md border border-slate-300 dark:border-slate-700'
 const COLUMNAS = 'sm:grid-cols-[minmax(0,1fr)_12rem_minmax(0,1fr)_auto]'
@@ -21,12 +21,14 @@ function TabCorrelatividades({ materiasQuery, carreraId }) {
   const [modalAbierto, setModalAbierto] = useState(false)
   const [error, setError] = useState(null)
 
+  // Las correlatividades de la carrera: GET /admin/correlatividades (admin.py).
   const correlatividadesQuery = useQuery({
     queryKey: ['admin', 'correlatividades', carreraId],
     queryFn: () => api.listarCorrelatividadesAdmin(token, carreraId),
     enabled: Boolean(token && carreraId),
   })
 
+  // Después de un cambio, se refrescan la lista y el mapa de los alumnos.
   function invalidar() {
     queryClient.invalidateQueries({ queryKey: ['admin', 'correlatividades'] })
     queryClient.invalidateQueries({ queryKey: ['grafo'] })
@@ -42,6 +44,7 @@ function TabCorrelatividades({ materiasQuery, carreraId }) {
     onError: (err) => setError(err.message),
   })
 
+  // La API nos da ids; para mostrar nombres los buscamos en las materias que ya cargó Admin.jsx.
   function nombreDe(materiaId) {
     const materia = (materiasQuery.data ?? []).find((m) => m.id === materiaId)
     return materia ? `${materia.nombre} (${materia.codigo})` : `#${materiaId}`

@@ -1,3 +1,6 @@
+// El formulario para crear o editar una carrera: nombre, plan y si sus correlatividades son las oficiales.
+// Lo abre Admin.jsx. Marcarla como oficial hace que los alumnos dejen de ver el aviso de CarreraActual.
+
 import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { X } from 'lucide-react'
@@ -7,9 +10,6 @@ import { useAuthStore } from '../../store/useAuthStore'
 const CAMPO =
   'w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none'
 
-// Crear una carrera nueva o editar una existente. Editar sirve sobre todo
-// para marcarla como oficial cuando se terminan de cargar las
-// correlatividades reales en lugar de las de ejemplo.
 function ModalCarrera({ carrera, onCerrar, onGuardado }) {
   const token = useAuthStore((state) => state.token)
   const esEdicion = Boolean(carrera)
@@ -18,6 +18,7 @@ function ModalCarrera({ carrera, onCerrar, onGuardado }) {
   const [plan, setPlan] = useState(carrera?.plan ?? '')
   const [oficiales, setOficiales] = useState(carrera?.correlatividades_oficiales ?? false)
 
+  // Si recibe una carrera es edición (PUT); si no, es una nueva (POST). Un plan vacío se manda como null.
   const mutation = useMutation({
     mutationFn: () => {
       const body = { nombre, plan: plan.trim() || null, correlatividades_oficiales: oficiales }

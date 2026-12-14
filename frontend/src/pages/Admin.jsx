@@ -1,3 +1,7 @@
+// El panel de administración: elegir una carrera y, de ella, gestionar materias y correlatividades.
+// También crear, editar, importar desde PDF, descargar el PDF y eliminar carreras.
+// Solo llega un admin (AdminRoute en App.jsx), y además cada pedido lo controla routers/admin.py.
+
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { FileDown, FileUp, Pencil, Plus, Trash2 } from 'lucide-react'
@@ -25,31 +29,29 @@ function Admin() {
   const usuario = useUsuarioActual()
   const [tab, setTab] = useState('materias')
   const [eleccion, setEleccion] = useState(null)
-  const [modalCarrera, setModalCarrera] = useState(null) // null | 'crear' | carrera a editar
+  const [modalCarrera, setModalCarrera] = useState(null)
   const [importando, setImportando] = useState(false)
   const [errorCarrera, setErrorCarrera] = useState(null)
 
   const carrerasQuery = useQuery({ queryKey: ['carreras'], queryFn: api.listarCarreras })
   const carreras = carrerasQuery.data ?? []
 
-  // Se administra una carrera a la vez. Mientras no se elija otra, se
-  // muestra la del propio administrador (o la primera de la lista).
+  // La carrera que mostramos: la que eligió en el selector; si no eligió, la suya; si no tiene, la primera.
   const carreraId = eleccion ?? usuario.data?.carrera?.id ?? carreras[0]?.id ?? null
   const carrera = carreras.find((c) => c.id === carreraId)
 
-  // Las dos pestañas necesitan la lista de materias (la de
-  // correlatividades para los selects de materia/correlativa) -- se pide
-  // una sola vez acá y se comparte, en vez de duplicar el fetch.
+  // Después de crear, importar o eliminar una carrera, marcamos como viejas la lista de carreras
+  // y todo lo del panel (las claves que empiezan con 'admin'), así se vuelven a pedir.
   function actualizarTrasCambioDeCarreras() {
     queryClient.invalidateQueries({ queryKey: ['carreras'] })
     queryClient.invalidateQueries({ queryKey: ['admin'] })
   }
 
+  // Descargar el PDF del plan: el backend lo genera (plan_pdf.py) y acá armamos un enlace invisible
+  // y lo "clickeamos" para que el navegador lo baje.
   const descarga = useMutation({
     mutationFn: () => api.descargarPlanPdf(token, carreraId),
     onSuccess: ({ blob, nombre }) => {
-      // El PDF llega como Blob: se ofrece como descarga con un enlace
-      // temporal, que se libera enseguida.
       const url = URL.createObjectURL(blob)
       const enlace = document.createElement('a')
       enlace.href = url
@@ -60,6 +62,7 @@ function Admin() {
     onError: (err) => setErrorCarrera(err.message),
   })
 
+  // Eliminar la carrera. Si tiene alumnos o historial, el backend responde 409 y mostramos el motivo.
   const eliminacion = useMutation({
     mutationFn: () => api.eliminarCarrera(token, carreraId),
     onSuccess: () => {
@@ -70,6 +73,7 @@ function Admin() {
     onError: (err) => setErrorCarrera(err.message),
   })
 
+  // Pedimos confirmación antes, porque no se puede deshacer.
   function eliminar() {
     const confirmado = window.confirm(
       `¿Eliminar la carrera "${carrera.nombre}" con sus ${carrera.cantidad_materias} materias y ` +
@@ -80,6 +84,8 @@ function Admin() {
     eliminacion.mutate()
   }
 
+  // Las materias de la carrera elegida. Las pedimos acá porque las usan las dos pestañas
+  // (TabMaterias para la tabla y TabCorrelatividades para los nombres y el formulario).
   const materiasQuery = useQuery({
     queryKey: ['admin', 'materias', carreraId],
     queryFn: () => api.listarMateriasAdmin(token, carreraId),
@@ -178,6 +184,7 @@ function Admin() {
         ))}
       </div>
 
+      {/* La pestaña elegida: Materias o Correlatividades. */}
       {carreraId &&
         (tab === 'materias' ? (
           <TabMaterias materiasQuery={materiasQuery} carreraId={carreraId} />
@@ -185,6 +192,8 @@ function Admin() {
           <TabCorrelatividades materiasQuery={materiasQuery} carreraId={carreraId} />
         ))}
 
+      {/* Los modales: importar desde PDF y crear o editar una carrera. Cuando terminan, dejamos elegida
+         la carrera nueva o la editada. */}
       {importando && (
         <ModalImportarPdf
           onCerrar={() => setImportando(false)}
@@ -205,7 +214,6 @@ function Admin() {
             setModalCarrera(null)
             setEleccion(guardada.id)
             queryClient.invalidateQueries({ queryKey: ['carreras'] })
-            // el aviso de "correlatividades de ejemplo" depende de esto
             queryClient.invalidateQueries({ queryKey: ['usuario-actual'] })
           }}
         />

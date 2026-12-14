@@ -1,3 +1,6 @@
+# Todo lo de cuentas y sesión: registro, login, cerrar sesión y "quién soy".
+# Acá también están get_current_user y get_current_admin, que usan todos los routers para proteger sus rutas.
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
@@ -7,10 +10,12 @@ from ..database import get_db
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
-# tokenUrl le dice a Swagger UI donde pedir el token con el boton "Authorize"
+# Saca el token del encabezado "Authorization: Bearer ...". tokenUrl le dice a Swagger dónde iniciar sesión.
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
 
+# Se repite en cada pedido protegido: verifica el token (security.py), saca el email y busca al usuario.
+# Si algo falla, 401. Los endpoints la piden con Depends(get_current_user).
 def get_current_user(
     token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)
 ) -> models.Usuario:
@@ -34,14 +39,11 @@ def get_current_user(
     return usuario
 
 
+# Primero pide get_current_user, y después mira el rol en la base. Si no es admin, 403.
+# Como el rol se lee de la base y no del token, si a alguien le sacan el rol, pierde el acceso al instante.
 def get_current_admin(
     current_user: models.Usuario = Depends(get_current_user),
 ) -> models.Usuario:
-    """
-    Dependencia para los endpoints de /admin: exige que el usuario
-    autenticado tenga rol ADMIN, sin importar si el JWT es válido --
-    cumple el RNF-05 del informe (acceso cruzado entre roles -> 403).
-    """
     if current_user.rol != models.RolEnum.ADMIN:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -53,6 +55,9 @@ def get_current_admin(
 @router.post(
     "/register", response_model=schemas.UsuarioOut, status_code=status.HTTP_201_CREATED
 )
+
+# Registro: email repetido o carrera inexistente dan 400. Guardamos el hash, nunca la contraseña,
+# y el rol lo ponemos nosotros: siempre ALUMNO. Responde 201 sin la contraseña (UsuarioOut).
 def register(datos: schemas.UsuarioCreate, db: Session = Depends(get_db)):
     ya_existe = db.query(models.Usuario).filter(models.Usuario.email == datos.email).first()
     if ya_existe:
@@ -79,9 +84,11 @@ def register(datos: schemas.UsuarioCreate, db: Session = Depends(get_db)):
     return nuevo_usuario
 
 
+# Login: OAuth2PasswordRequestForm manda los datos como formulario y en "username" va el email.
+# Si el email no existe o la contraseña no coincide, el mismo mensaje y 401, así no revelamos qué emails existen.
+# Si está todo bien, devolvemos un JWT nuevo (security.py).
 @router.post("/login", response_model=schemas.Token)
 def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
-    # OAuth2PasswordRequestForm usa "username", ahi mandamos el email.
     usuario = (
         db.query(models.Usuario).filter(models.Usuario.email == form_data.username).first()
     )
@@ -96,16 +103,14 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
     return schemas.Token(access_token=access_token)
 
 
+# El JWT no guarda estado en el servidor, así que acá no hay nada que borrar: la interfaz descarta el token.
+# Un token copiado sigue sirviendo hasta que vence. Pide token para confirmar quién cierra su sesión.
 @router.post("/logout")
 def logout(current_user: models.Usuario = Depends(get_current_user)):
-    # JWT es stateless: no hay sesion que borrar del lado del servidor sin
-    # una blocklist de tokens. El cliente simplemente descarta el token que
-    # tenia guardado. Dejamos el endpoint por consistencia con la API
-    # documentada y porque exige un token valido (confirma que cierra su
-    # propia sesion, no la de otro).
     return {"mensaje": "Sesión cerrada"}
 
 
+# "¿Quién soy?": la interfaz lo pide justo después del login para saber el nombre, el rol y la carrera.
 @router.get("/me", response_model=schemas.UsuarioOut)
 def leer_usuario_actual(current_user: models.Usuario = Depends(get_current_user)):
     return current_user
