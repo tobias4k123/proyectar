@@ -1,24 +1,16 @@
+// La vista en lista de Mi Carrera, pensada para el celular: las materias agrupadas por año, con su estado
+// y los botones para cargarlas (AccionesMateria) en la misma fila.
+
 import { Route } from 'lucide-react'
 import { configDeEstado } from '../../lib/estados'
 import AccionesMateria from './AccionesMateria'
 
-// La misma información del mapa, agrupada por año. Sirve para dos cosas:
-// cargar varias materias seguidas sin ir y volver del mapa al panel, y ser
-// la alternativa legible para quien no saque nada de un diagrama.
-//
-// Las acciones son las mismas de `AccionesMateria`, el componente que usa
-// también el panel: la máquina de estados vive en un solo lugar.
-//
-// No es una tabla. En una tabla de tres columnas los nombres largos se
-// parten en cuatro renglones apenas la pantalla baja de 640px y los botones
-// quedan contra el borde. Acá cada materia es una grilla que arranca en una
-// sola columna (celular) y pasa a tres (nombre · estado · acciones) recién
-// cuando hay ancho para las tres.
 const COLUMNAS = 'sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,2fr)]'
 
 function ListaMaterias({ indice, rutaCriticaIds = [], onSeleccionar }) {
   const enRutaCritica = new Set(rutaCriticaIds)
 
+  // Agrupamos las materias por año.
   const porAnio = new Map()
   for (const materia of indice.nodos) {
     if (!porAnio.has(materia.anio_carrera)) porAnio.set(materia.anio_carrera, [])
@@ -76,6 +68,7 @@ function ListaMaterias({ indice, rutaCriticaIds = [], onSeleccionar }) {
                   </div>
 
                   <div>
+                    {/* Si está bloqueada no hay nada para cargar; si no, los mismos botones que en el panel. */}
                     {materia.estado === 'bloqueada' ? (
                       <span className="text-xs text-slate-400 dark:text-slate-500">
                         No cumple las correlatividades requeridas

@@ -1,16 +1,7 @@
-"""
-La aplicación tal como se publica en internet: un solo servicio que atiende
-la API y también entrega la interfaz ya compilada.
+# La aplicación tal como la publicamos en Render: un solo servicio con la API en /api y la interfaz en /.
+# La arranca iniciar.sh. En desarrollo no se usa: ahí seguimos con main.py y docker compose.
+# Como interfaz y API están en el mismo dominio, acá no hace falta CORS.
 
-- La API (la misma de `main.py`) queda bajo /api.
-- Todo lo demás son los archivos de la interfaz. Una ruta que no es un
-  archivo (/mi-carrera, /admin…) devuelve index.html y la resuelve React en
-  el navegador, igual que cuando se usa la aplicación en desarrollo.
-
-Así la interfaz y la API comparten dominio: no hace falta configurar CORS ni
-saber de antemano la dirección del servidor. En desarrollo se sigue usando
-`main.py` con docker compose, como siempre.
-"""
 import os
 from pathlib import Path
 
@@ -18,19 +9,20 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-# En internet la clave para firmar los tokens no puede ser la de desarrollo,
-# que está escrita en el repositorio: si falta, el servidor no arranca.
+# Si falta la SECRET_KEY no arrancamos: la de desarrollo está escrita en el repositorio.
+# Por eso importamos main.py recién después de este control.
 if not os.environ.get("SECRET_KEY"):
     raise RuntimeError("Falta definir SECRET_KEY para publicar la aplicación")
 
 from .main import app as api  # noqa: E402  (después del control de SECRET_KEY)
 
+# Dónde está la interfaz ya compilada. La deja ahí Dockerfile.render.
 CARPETA_INTERFAZ = Path(os.environ.get("CARPETA_INTERFAZ", "/app/interfaz"))
 
 
+# Entrega los archivos de la interfaz. Si piden una ruta que no es un archivo (/admin, /mi-carrera),
+# devolvemos index.html y React resuelve la ruta en el navegador. Sin esto, recargar en /admin daría 404.
 class InterfazDeUnaSolaPagina(StaticFiles):
-    """Archivos estáticos que, si no encuentran la ruta, devuelven index.html."""
-
     async def get_response(self, path, scope):
         try:
             return await super().get_response(path, scope)
@@ -40,6 +32,8 @@ class InterfazDeUnaSolaPagina(StaticFiles):
             return await super().get_response("index.html", scope)
 
 
+# La aplicación publicada: montamos la API de main.py bajo /api y la interfaz en /.
+# Swagger queda en /api/docs.
 aplicacion = FastAPI(title="ProyectAR", docs_url=None, redoc_url=None, openapi_url=None)
 aplicacion.mount("/api", api)
 aplicacion.mount("/", InterfazDeUnaSolaPagina(directory=CARPETA_INTERFAZ, html=True), name="interfaz")

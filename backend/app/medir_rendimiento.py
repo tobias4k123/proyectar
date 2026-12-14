@@ -1,18 +1,8 @@
-"""
-Mide el tiempo de respuesta de los endpoints del grafo contra el RNF-01
-del informe (< 500 ms para GET /grafo con el plan de estudios real).
+# El script con el que medimos el RNF-01: que el grafo responda en menos de 500 ms.
+# Hace pedidos HTTP de verdad contra el servidor que está corriendo, 200 por endpoint,
+# y calcula la media, el p95 (el tiempo del 95 % de los pedidos) y el máximo.
+# Se corre con: docker compose exec backend python -m app.medir_rendimiento
 
-Uso (con los contenedores corriendo y el plan ya cargado con
-`python -m app.seed_plan_estudios`):
-    docker compose exec backend python -m app.medir_rendimiento
-
-Crea (o reutiliza) un alumno de prueba `rendimiento@example.com`, le
-carga unas materias aprobadas para que el cálculo no sea trivial, y mide
-cada endpoint N veces con HTTP real (el login queda fuera de la
-medición). Solo usa la librería estándar -- no necesita dependencias extra.
-
-Se puede apuntar a otra URL con la variable de entorno API_URL.
-"""
 import json
 import os
 import statistics
@@ -21,13 +11,15 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+# Contra qué servidor medimos, el alumno de prueba que usamos y cuántas veces pedimos cada ruta.
 API_URL = os.environ.get("API_URL", "http://localhost:8000")
 EMAIL = "rendimiento@example.com"
 PASSWORD = "clave-de-prueba-123"
-LIMITE_MS = 500  # RNF-01
+LIMITE_MS = 500
 REPETICIONES = 200
 
 
+# Hace un pedido HTTP y devuelve el JSON. Sirve para JSON y para el formulario del login.
 def pedir(ruta, metodo="GET", datos=None, token=None, formulario=False):
     headers = {}
     cuerpo = None
@@ -46,8 +38,9 @@ def pedir(ruta, metodo="GET", datos=None, token=None, formulario=False):
         return json.loads(crudo) if crudo else None
 
 
+# Registra (o reusa) un alumno de prueba en Análisis de Sistemas, inicia sesión y le aprueba cinco materias de primer año,
+# para que el grafo tenga estados variados.
 def preparar_alumno():
-    # Se mide con el plan oficial, el de Análisis de Sistemas.
     carrera_id = next(
         c["id"] for c in pedir("/carreras") if c["nombre"] == "Tecnicatura en Análisis de Sistemas"
     )
@@ -58,7 +51,7 @@ def preparar_alumno():
             {"nombre": "Prueba Rendimiento", "email": EMAIL, "password": PASSWORD, "carrera_id": carrera_id},
         )
     except urllib.error.HTTPError as error:
-        if error.code != 400:  # 400 = ya estaba registrado de una corrida anterior
+        if error.code != 400:
             raise
     token = pedir("/auth/login", "POST", {"username": EMAIL, "password": PASSWORD}, formulario=True)["access_token"]
 
@@ -76,8 +69,10 @@ def preparar_alumno():
     return token, ids, len(grafo["nodos"]), len(grafo["aristas"])
 
 
+# Diez pedidos de calentamiento que no se cuentan, y después 200 cronometrados.
+# Usamos p95 y no el promedio porque el promedio esconde los picos.
 def medir(nombre, ruta, token):
-    for _ in range(10):  # calentamiento, no cuenta
+    for _ in range(10):
         pedir(ruta, token=token)
     tiempos = []
     for _ in range(REPETICIONES):
@@ -94,6 +89,7 @@ def medir(nombre, ruta, token):
     return p95
 
 
+# Mide las cuatro rutas que más trabajan y dice si cumple el RNF-01.
 def main():
     token, ids, n_nodos, n_aristas = preparar_alumno()
     print(f"Plan cargado: {n_nodos} materias, {n_aristas} aristas. {REPETICIONES} mediciones por endpoint.\n")

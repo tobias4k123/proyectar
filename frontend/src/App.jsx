@@ -1,3 +1,5 @@
+// El mapa de pantallas: qué componente se muestra en cada dirección.
+
 import { Navigate, Routes, Route } from 'react-router-dom'
 import MainLayout from './layouts/MainLayout'
 import ProtectedRoute from './components/ProtectedRoute'
@@ -8,6 +10,8 @@ import Admin from './pages/Admin'
 import Login from './pages/Login'
 import Register from './pages/Register'
 
+// Todo va adentro de MainLayout (el encabezado). ProtectedRoute pide sesión iniciada y AdminRoute
+// además pide rol admin. /login y /registro quedan afuera porque son para entrar.
 function App() {
   return (
     <Routes>
@@ -16,11 +20,8 @@ function App() {
           <Route path="/" element={<Dashboard />} />
           <Route path="/mi-carrera" element={<MiCarrera />} />
 
-          {/* Plan de Estudios, Historial Académico y Ruta Crítica eran tres
-              pantallas separadas; ahora son el mapa, el panel de cada
-              materia y un botón dentro de Mi Carrera. Las rutas viejas se
-              mantienen redirigidas para no romperle el enlace a nadie que
-              las tuviera guardadas. */}
+          {/* Estas tres pantallas ahora viven dentro de Mi Carrera. Dejamos las direcciones viejas
+             redirigiendo, así no se rompe ningún enlace guardado. */}
           <Route path="/plan-de-estudios" element={<Navigate to="/mi-carrera" replace />} />
           <Route path="/historial" element={<Navigate to="/mi-carrera" replace />} />
           <Route path="/ruta-critica" element={<Navigate to="/mi-carrera" replace />} />

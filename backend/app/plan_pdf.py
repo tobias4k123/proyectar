@@ -1,22 +1,8 @@
-"""
-El plan de estudios de una carrera en PDF, con un formato fijo.
+# Genera el PDF de un plan de estudios con nuestro formato fijo, usando reportlab.
+# Es el mismo formato que después sabe leer importar_pdf.py: lo que exportamos se puede volver a importar igual.
+# Arriba van tres datos (Carrera, Plan, Correlatividades) y abajo una tabla con una fila por materia.
+# Lo usan el botón Descargar PDF (routers/admin.py) y generar_pdfs_planes.py.
 
-Ese formato es el que ProyectAR sabe leer para importar una carrera nueva:
-el PDF que genera esta función se puede volver a importar y da exactamente
-el mismo plan. Por eso el formato no tiene adornos que confundan al lector:
-
-- Arriba, tres datos con la forma «Etiqueta: valor»: la carrera, el plan y
-  si las correlatividades son oficiales o de ejemplo.
-- Abajo, una sola tabla con una fila por materia y estas columnas:
-
-  Código | Materia | Año | Para cursar: cursada | Para cursar: aprobada | Para el final: aprobada
-
-  Las tres últimas listan los códigos de las correlativas, separados por
-  comas. «Todo el plan» en la última significa todas las demás materias de
-  la carrera (es el caso de la Práctica Profesionalizante II).
-
-Las tablas largas siguen en la página siguiente repitiendo el encabezado.
-"""
 import unicodedata
 from io import BytesIO
 
@@ -31,6 +17,8 @@ from . import models
 from .models import RequisitoEnum, TipoCorrelatividad
 from .planes_de_estudio import correlatividades_resueltas
 
+# Las etiquetas y las columnas del formato. importar_pdf.py importa estas mismas constantes,
+# así el que escribe y el que lee nunca se desincronizan.
 VERSION_FORMATO = 1
 
 ETIQUETA_CARRERA = "Carrera"
@@ -49,7 +37,8 @@ COLUMNAS = [
     "Para cursar: aprobada",
     "Para el final: aprobada",
 ]
-# Qué (tipo, requiere) va en cada una de las tres columnas de correlativas.
+
+# Qué combinación de tipo y requiere va en cada una de las tres columnas de correlativas.
 COLUMNAS_DE_CORRELATIVAS = [
     (TipoCorrelatividad.CURSAR, RequisitoEnum.CURSADA),
     (TipoCorrelatividad.CURSAR, RequisitoEnum.APROBADA),
@@ -57,11 +46,8 @@ COLUMNAS_DE_CORRELATIVAS = [
 ]
 
 
-# ---------- De dónde sale el plan ----------
-
-
+# Arma el plan desde una definición de planes_de_estudio.py (para generar los PDF del repositorio).
 def plan_desde_definicion(definicion: dict) -> dict:
-    """Un plan de `planes_de_estudio.py`, con las correlatividades por código."""
     return {
         "nombre": definicion["nombre"],
         "plan": definicion["plan"],
@@ -71,8 +57,8 @@ def plan_desde_definicion(definicion: dict) -> dict:
     }
 
 
+# Arma el plan desde la base, con lo que haya hoy: lo usa Descargar PDF en Administración.
 def plan_desde_carrera(db, carrera: models.Carrera) -> dict:
-    """Una carrera tal como está cargada en la base."""
     materias = (
         db.query(models.Materia)
         .filter(models.Materia.carrera_id == carrera.id)
@@ -97,11 +83,9 @@ def plan_desde_carrera(db, carrera: models.Carrera) -> dict:
     }
 
 
-# ---------- Armado de las filas ----------
-
-
+# Convierte el plan en filas de la tabla: cada materia con sus correlativas separadas por columna.
+# Si una materia pide todas las demás para el final, escribimos "Todo el plan" en vez de la lista.
 def filas_del_plan(plan: dict) -> list[list[str]]:
-    """Las filas de la tabla, como texto: lo mismo que el lector espera encontrar."""
     codigos = [codigo for codigo, _, _ in plan["materias"]]
     orden = {codigo: i for i, codigo in enumerate(codigos)}
     por_columna = {codigo: [[] for _ in COLUMNAS_DE_CORRELATIVAS] for codigo in codigos}
@@ -123,13 +107,10 @@ def filas_del_plan(plan: dict) -> list[list[str]]:
     return filas
 
 
-# ---------- PDF ----------
-
+# Colores y estilos del PDF.
 _GRIS = colors.HexColor("#64748b")
 _BORDE = colors.HexColor("#94a3b8")
 _FONDO_ENCABEZADO = colors.HexColor("#1e3a5f")
-# Un fondo apenas distinto para años alternados ayuda a leer, y no es
-# información: el año está en su columna.
 _FONDO_ANIO_PAR = colors.HexColor("#eef2f7")
 
 _ESTILO_CELDA = ParagraphStyle("celda", fontName="Helvetica", fontSize=8.5, leading=10.5, alignment=TA_LEFT)
@@ -140,10 +121,13 @@ _ESTILO_DATO = ParagraphStyle("dato", fontName="Helvetica", fontSize=11, leading
 _ESTILO_NOTA = ParagraphStyle("nota", fontName="Helvetica", fontSize=8, leading=10, textColor=_GRIS)
 
 
+# reportlab interpreta algunos símbolos como formato, así que los escapamos.
 def _escapar(texto: str) -> str:
     return texto.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
+# Arma el PDF y devuelve sus bytes. A4 apaisado, con la tabla en una LongTable que sigue en la
+# página siguiente y repite el encabezado.
 def generar_pdf(plan: dict) -> bytes:
     buffer = BytesIO()
     documento = SimpleDocTemplate(
@@ -158,6 +142,8 @@ def generar_pdf(plan: dict) -> bytes:
     )
 
     correlatividades = OFICIALES if plan["correlatividades_oficiales"] else DE_EJEMPLO
+
+    # Los tres datos de arriba, con la forma "Etiqueta: valor" que busca el lector.
     contenido = [
         Paragraph("ProyectAR · Plan de estudios", _ESTILO_NOTA),
         Spacer(1, 0.2 * cm),
@@ -167,6 +153,7 @@ def generar_pdf(plan: dict) -> bytes:
         Spacer(1, 0.4 * cm),
     ]
 
+    # La tabla: el encabezado y una fila por materia. Los años pares van con fondo, para leer mejor.
     filas = filas_del_plan(plan)
     datos = [[Paragraph(titulo, _ESTILO_TITULO_COLUMNA) for titulo in COLUMNAS]]
     datos += [[Paragraph(_escapar(celda), _ESTILO_CELDA) for celda in fila] for fila in filas]
@@ -182,13 +169,12 @@ def generar_pdf(plan: dict) -> bytes:
         if int(fila[2]) % 2 == 0:
             estilo.append(("BACKGROUND", (0, numero_fila), (-1, numero_fila), _FONDO_ANIO_PAR))
 
-    # Anchos pensados para que los códigos de correlativas no se corten a la
-    # mitad: el renglón solo se parte en los espacios, después de cada coma.
     anchos = [2.3 * cm, 7.2 * cm, 1.1 * cm, 5.2 * cm, 5.2 * cm, 5.7 * cm]
     tabla = LongTable(datos, colWidths=anchos, repeatRows=1)
     tabla.setStyle(TableStyle(estilo))
     contenido.append(tabla)
 
+    # Una nota al pie que explica el formato.
     contenido += [
         Spacer(1, 0.4 * cm),
         Paragraph(
@@ -203,8 +189,8 @@ def generar_pdf(plan: dict) -> bytes:
     return buffer.getvalue()
 
 
+# El nombre del archivo, sin tildes ni espacios: plan-tecnicatura-en-....pdf
 def nombre_de_archivo(nombre_carrera: str) -> str:
-    """Sin tildes ni espacios: «Traductorado Público en Inglés» → plan-traductorado-publico-en-ingles.pdf"""
     sin_tildes = unicodedata.normalize("NFKD", nombre_carrera).encode("ascii", "ignore").decode()
     palabras = "".join(c if c.isalnum() else " " for c in sin_tildes.lower()).split()
     return "plan-" + "-".join(palabras) + ".pdf"

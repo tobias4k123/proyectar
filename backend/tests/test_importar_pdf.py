@@ -1,4 +1,5 @@
-"""Importar una carrera desde su PDF, exportarla y eliminarla."""
+# Pruebas del lector de PDF (importar_pdf.py) y de la importación y eliminación de carreras en admin.py.
+
 import pytest
 from reportlab.pdfgen import canvas
 
@@ -8,32 +9,35 @@ from app.models import RequisitoEnum, TipoCorrelatividad
 from app.plan_pdf import generar_pdf, plan_desde_definicion
 from app.planes_de_estudio import PLANES, PLANES_PARA_IMPORTAR
 
+# Desarrollo de Software: la carrera que importamos en las pruebas (y en la demo).
 DESARROLLO = PLANES_PARA_IMPORTAR[0]
 
 
+# Un administrador con su token: importar y eliminar carreras es cosa del admin.
 @pytest.fixture
 def admin_headers(crear_usuario, headers_de):
     crear_usuario("admin@test.com", rol=models.RolEnum.ADMIN)
     return headers_de("admin@test.com")
 
 
+# Genera el PDF de un plan con plan_pdf.py, como lo haría el botón Descargar PDF.
 def _pdf(plan):
     return generar_pdf(plan)
 
 
+# Sube un archivo a una ruta como lo haría el formulario (multipart, campo "archivo").
 def _subir(client, ruta, contenido, headers):
     return client.post(
         ruta, files={"archivo": ("plan.pdf", contenido, "application/pdf")}, headers=headers
     )
 
 
+# Le agrega correlatividades a un plan para romperlo a propósito.
 def _con_correlatividades_extra(plan, *extra):
     return dict(plan, correlatividades=plan["correlatividades"] + list(extra))
 
 
-# ---------- El lector ----------
-
-
+# El PDF que genera el sistema se lee sin errores, para cada una de las 9 carreras.
 @pytest.mark.parametrize("definicion", PLANES + PLANES_PARA_IMPORTAR, ids=lambda p: p["nombre"])
 def test_lee_sin_errores_el_pdf_que_genera_el_sistema(definicion):
     plan = plan_desde_definicion(definicion)
@@ -47,9 +51,9 @@ def test_lee_sin_errores_el_pdf_que_genera_el_sistema(definicion):
     assert set(leido["correlatividades"]) == set(plan["correlatividades"])
 
 
+# Un ciclo en las correlatividades es error.
 def test_detecta_un_ciclo():
     plan = plan_desde_definicion(DESARROLLO)
-    # Programación I ya pide Introducción a la Programación: al revés cierra un ciclo.
     con_ciclo = _con_correlatividades_extra(
         plan, ("DSW-01-05", "DSW-02-01", TipoCorrelatividad.CURSAR, RequisitoEnum.CURSADA)
     )
@@ -57,6 +61,7 @@ def test_detecta_un_ciclo():
     assert any("ciclo" in e["mensaje"] for e in errores)
 
 
+# Una correlativa con un código que no está en el plan es error, y dice en qué fila.
 def test_detecta_una_correlativa_que_no_esta_en_el_plan():
     plan = _con_correlatividades_extra(
         plan_desde_definicion(DESARROLLO),
@@ -66,6 +71,7 @@ def test_detecta_una_correlativa_que_no_esta_en_el_plan():
     assert any("XYZ-99-99" in e["mensaje"] and e["fila"] for e in errores)
 
 
+# Un código repetido es error.
 def test_detecta_un_codigo_repetido():
     plan = plan_desde_definicion(DESARROLLO)
     repetido = dict(plan, materias=plan["materias"] + [("DSW-01-01", "Otra materia", 1)])
@@ -73,6 +79,7 @@ def test_detecta_un_codigo_repetido():
     assert any("ya aparece" in e["mensaje"] for e in errores)
 
 
+# Una correlativa de un año posterior es advertencia, no error.
 def test_avisa_una_correlativa_de_un_anio_posterior():
     plan = _con_correlatividades_extra(
         plan_desde_definicion(DESARROLLO),
@@ -83,8 +90,8 @@ def test_avisa_una_correlativa_de_un_anio_posterior():
     assert resultado["advertencias"]
 
 
+# Un PDF sin nuestra tabla (como un escaneo) no se importa.
 def test_un_pdf_sin_la_tabla_no_se_puede_importar():
-    """Como un papel escaneado: un PDF sin texto ni tabla."""
     from io import BytesIO
 
     buffer = BytesIO()
@@ -95,9 +102,7 @@ def test_un_pdf_sin_la_tabla_no_se_puede_importar():
     assert any("tabla" in e["mensaje"] for e in errores)
 
 
-# ---------- Vista previa e importación ----------
-
-
+# La vista previa no toca la base.
 def test_vista_previa_no_guarda_nada(client, admin_headers, db):
     r = _subir(client, "/admin/carreras/importar/vista-previa", _pdf(plan_desde_definicion(DESARROLLO)), admin_headers)
     assert r.status_code == 200, r.text
@@ -108,6 +113,7 @@ def test_vista_previa_no_guarda_nada(client, admin_headers, db):
     assert db.query(models.Carrera).filter_by(nombre=DESARROLLO["nombre"]).count() == 0
 
 
+# Importar crea la carrera con todas sus materias y correlatividades.
 def test_importar_crea_la_carrera_con_su_plan(client, admin_headers, db):
     plan = plan_desde_definicion(DESARROLLO)
     r = _subir(client, "/admin/carreras/importar", _pdf(plan), admin_headers)
@@ -124,6 +130,7 @@ def test_importar_crea_la_carrera_con_su_plan(client, admin_headers, db):
     assert correlatividades == len(plan["correlatividades"])
 
 
+# La misma carrera dos veces no: 409.
 def test_no_se_importa_dos_veces_la_misma_carrera(client, admin_headers):
     contenido = _pdf(plan_desde_definicion(DESARROLLO))
     assert _subir(client, "/admin/carreras/importar", contenido, admin_headers).status_code == 201
@@ -132,6 +139,7 @@ def test_no_se_importa_dos_veces_la_misma_carrera(client, admin_headers):
     assert _subir(client, "/admin/carreras/importar", contenido, admin_headers).status_code == 400
 
 
+# Un PDF con errores no se importa: 400, y no queda nada a medias en la base.
 def test_no_se_importa_un_pdf_con_errores(client, admin_headers, db):
     plan = _con_correlatividades_extra(
         plan_desde_definicion(DESARROLLO),
@@ -142,11 +150,13 @@ def test_no_se_importa_un_pdf_con_errores(client, admin_headers, db):
     assert db.query(models.Carrera).filter_by(nombre=DESARROLLO["nombre"]).count() == 0
 
 
+# Un archivo que no es PDF: 400.
 def test_un_archivo_que_no_es_pdf(client, admin_headers):
     r = _subir(client, "/admin/carreras/importar/vista-previa", b"no soy un pdf", admin_headers)
     assert r.status_code == 400
 
 
+# Un alumno no puede importar: 403.
 def test_un_alumno_no_importa(client, crear_usuario, headers_de):
     crear_usuario("alumno@test.com")
     contenido = _pdf(plan_desde_definicion(DESARROLLO))
@@ -154,12 +164,8 @@ def test_un_alumno_no_importa(client, crear_usuario, headers_de):
     assert r.status_code == 403
 
 
-# ---------- Exportar ----------
-
-
+# Ida y vuelta: exportar una carrera y volver a importarla da exactamente lo mismo.
 def test_exportar_y_volver_a_importar_da_la_misma_carrera(client, admin_headers, db):
-    """Ida y vuelta completa por la API: se importa, se exporta, se elimina y se
-    vuelve a importar lo exportado."""
     r = _subir(client, "/admin/carreras/importar", _pdf(plan_desde_definicion(DESARROLLO)), admin_headers)
     carrera_id = r.json()["id"]
 
@@ -174,9 +180,7 @@ def test_exportar_y_volver_a_importar_da_la_misma_carrera(client, admin_headers,
     assert r.json()["cantidad_materias"] == 23
 
 
-# ---------- Eliminar ----------
-
-
+# Eliminar una carrera se lleva sus materias y correlatividades.
 def test_eliminar_carrera_borra_materias_y_correlatividades(client, admin_headers, db):
     carrera_id = _subir(
         client, "/admin/carreras/importar", _pdf(plan_desde_definicion(DESARROLLO)), admin_headers
@@ -186,12 +190,13 @@ def test_eliminar_carrera_borra_materias_y_correlatividades(client, admin_header
     assert db.query(models.Materia).filter_by(carrera_id=carrera_id).count() == 0
 
 
+# No se elimina una carrera que tiene alumnos: 409.
 def test_no_se_elimina_una_carrera_con_alumnos(client, admin_headers, carrera):
-    # El admin de los tests tiene elegida esta carrera.
     r = client.delete(f"/admin/carreras/{carrera.id}", headers=admin_headers)
     assert r.status_code == 409
 
 
+# Tampoco si algún alumno tiene historial en sus materias, aunque ya se haya cambiado de carrera: 409.
 def test_no_se_elimina_una_carrera_con_historial(client, admin_headers, crear_usuario, headers_de, db):
     carrera_id = _subir(
         client, "/admin/carreras/importar", _pdf(plan_desde_definicion(DESARROLLO)), admin_headers
@@ -199,7 +204,6 @@ def test_no_se_elimina_una_carrera_con_historial(client, admin_headers, crear_us
     alumno = crear_usuario("alumno@test.com", carrera_id=carrera_id)
     materia = db.query(models.Materia).filter_by(carrera_id=carrera_id, codigo="DSW-01-01").one()
     db.add(models.HistorialAcademico(alumno_id=alumno.id, materia_id=materia.id, estado=models.EstadoHistorial.CURSANDO))
-    # El alumno se cambia de carrera, pero su historial sigue ahí.
     alumno.carrera_id = db.query(models.Carrera).filter(models.Carrera.id != carrera_id).first().id
     db.commit()
     r = client.delete(f"/admin/carreras/{carrera_id}", headers=admin_headers)
@@ -207,5 +211,6 @@ def test_no_se_elimina_una_carrera_con_historial(client, admin_headers, crear_us
     assert "historial" in r.json()["detail"]
 
 
+# Eliminar una que no existe: 404.
 def test_eliminar_carrera_inexistente(client, admin_headers):
     assert client.delete("/admin/carreras/9999", headers=admin_headers).status_code == 404

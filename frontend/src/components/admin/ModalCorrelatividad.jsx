@@ -1,3 +1,6 @@
+// El formulario para crear una correlatividad: "esta materia, para cursar o para el final, necesita
+// esta otra cursada o aprobada". Lo abre TabCorrelatividades.
+
 import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { X } from 'lucide-react'
@@ -12,6 +15,8 @@ function ModalCorrelatividad({ materias, onCerrar, onGuardado }) {
   const [tipo, setTipo] = useState('cursar')
   const [requiere, setRequiere] = useState('cursada')
 
+  // POST /admin/correlatividades. El backend controla todo lo importante: que no sea la misma materia,
+  // que no esté repetida y que no cierre un ciclo (_crearia_ciclo en admin.py). Si falla, mostramos su mensaje.
   const mutation = useMutation({
     mutationFn: () =>
       api.crearCorrelatividad(token, {

@@ -1,3 +1,6 @@
+# Lo del propio alumno: su carrera, su historial y su avance. Todas las rutas son /alumnos/me/...:
+# el id del alumno sale del token, nunca de la dirección, así nadie puede tocar el historial de otro.
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -7,18 +10,14 @@ from .auth import get_current_user
 
 router = APIRouter(prefix="/alumnos", tags=["Alumnos"])
 
-# Transiciones válidas: a qué estado se puede llegar desde cuál (None =
-# la materia todavía no tiene registro de historial). APROBADA admite
-# venir tanto de REGULAR (rindió el final) como de CURSANDO directo
-# (promoción -- en IFES todas las materias son promocionables).
-# Notas mínimas del régimen de IFES. Rindiendo el final se aprueba con 4;
-# para promocionar sin rendirlo hace falta 7. Una nota más baja no es una
-# aprobación, así que no se puede cargar como tal: si desaprobó el final la
-# materia sigue regular, y si no le alcanzó para promocionar le queda
-# rendirlo.
+# Las notas mínimas del régimen de IFES: 4 para aprobar el final y 7 para promocionar.
+# Con menos, no se puede cargar como aprobada.
 NOTA_MINIMA_FINAL = 4
 NOTA_MINIMA_PROMOCION = 7
 
+# Desde qué estados se puede llegar a cada estado (None es "sin cursar"). Es una máquina de estados:
+# a cursando se llega desde la nada, libre o cursando; a regular, desde cursando; a aprobada, desde cursando
+# (promoción) o regular (final); a libre, desde cursando o regular.
 _ORIGENES_VALIDOS = {
     models.EstadoHistorial.CURSANDO: {None, models.EstadoHistorial.LIBRE, models.EstadoHistorial.CURSANDO},
     models.EstadoHistorial.REGULAR: {models.EstadoHistorial.CURSANDO},
@@ -27,22 +26,19 @@ _ORIGENES_VALIDOS = {
 }
 
 
+# Los datos del alumno, igual que /auth/me.
 @router.get("/me", response_model=schemas.UsuarioOut)
 def leer_alumno_actual(current_user: models.Usuario = Depends(get_current_user)):
     return current_user
 
 
+# Cambia la carrera del alumno. El historial no se borra: si vuelve a la carrera anterior, lo encuentra igual.
 @router.put("/me/carrera", response_model=schemas.UsuarioOut)
 def cambiar_carrera(
     datos: schemas.CambiarCarrera,
     current_user: models.Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """
-    Cambia la carrera del alumno. El historial no se borra: cada registro
-    pertenece a una materia, y cada materia a una carrera, así que si vuelve
-    a la carrera anterior encuentra todo como lo dejó.
-    """
     carrera = db.query(models.Carrera).filter(models.Carrera.id == datos.carrera_id).first()
     if carrera is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "La carrera no existe")
@@ -52,14 +48,15 @@ def cambiar_carrera(
     return current_user
 
 
+# Cargar una materia: el PUT del historial. Es PUT porque es idempotente: mandarlo dos veces deja lo mismo.
+# Los controles van en orden: 404, 409, 400 por el cambio, y 400 por correlativas o nota.
 @router.put("/me/historial", response_model=schemas.HistorialOut)
 def actualizar_historial(
     datos: schemas.HistorialUpdate,
     current_user: models.Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    # Solo se cargan materias de la carrera propia: una de otra carrera, para
-    # este alumno, es como si no existiera.
+    # La materia tiene que ser de la carrera del alumno. Si no, 404, aunque exista en otra.
     materia = (
         db.query(models.Materia)
         .filter(
@@ -71,6 +68,7 @@ def actualizar_historial(
     if not materia:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "La materia no pertenece a su carrera")
 
+    # ¿Ya hay una fila para esta materia? Si no hay, estado_actual queda en None: "sin cursar".
     registro = (
         db.query(models.HistorialAcademico)
         .filter_by(alumno_id=current_user.id, materia_id=materia.id)
@@ -79,11 +77,13 @@ def actualizar_historial(
     estado_actual = registro.estado if registro else None
     nuevo_estado = datos.estado
 
+    # Una aprobada no se modifica (409). Para corregirla hay que borrarla con el DELETE de abajo.
     if estado_actual == models.EstadoHistorial.APROBADA:
         raise HTTPException(
             status.HTTP_409_CONFLICT, "La materia ya está aprobada y no puede modificarse"
         )
 
+    # ¿Se puede pasar de este estado al nuevo? Si no, 400.
     if estado_actual not in _ORIGENES_VALIDOS[nuevo_estado]:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
@@ -91,6 +91,7 @@ def actualizar_historial(
             f"al estado '{nuevo_estado.value}'",
         )
 
+    # Para cursar, le preguntamos a grafo.py si la materia está bloqueada.
     if nuevo_estado == models.EstadoHistorial.CURSANDO:
         estados = {n["materia_id"]: n for n in grafo.calcular_estados(db, current_user.id)}
         if estados[materia.id]["estado"] == "bloqueada":
@@ -103,9 +104,8 @@ def actualizar_historial(
         if datos.nota is None:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Debe indicar la nota para registrar la aprobación")
 
-        # El mínimo depende de por dónde se llega a la aprobación: desde
-        # "cursando" es una promoción, desde "regular" es haber rendido el
-        # final.
+        # Para aprobar: desde cursando es promoción (7), desde regular es el final (4).
+        # Y en los dos casos tiene que cumplir las correlatividades para el final (grafo.puede_aprobar).
         promociona = estado_actual == models.EstadoHistorial.CURSANDO
         nota_minima = NOTA_MINIMA_PROMOCION if promociona else NOTA_MINIMA_FINAL
         if datos.nota < nota_minima:
@@ -117,15 +117,13 @@ def actualizar_historial(
                 else f"Para aprobar el examen final se requiere una nota de {nota_minima} o superior",
             )
 
-        # Aplica igual si viene de "regular" (rindió el final) o de
-        # "cursando" (promoción directa): en los dos casos hace falta
-        # cumplir las correlatividades tipo FINAL.
         if not grafo.puede_aprobar(db, current_user.id, materia.id):
             raise HTTPException(
                 status.HTTP_400_BAD_REQUEST,
                 "Aún no cumple las correlatividades requeridas para aprobar esta materia",
             )
 
+    # Si había fila la actualizamos; si no, la creamos. Recién con el commit se guarda en la base.
     if registro:
         registro.estado = nuevo_estado
         registro.nota = datos.nota
@@ -143,19 +141,14 @@ def actualizar_historial(
     return registro
 
 
+# Deshace la carga de una materia, aunque esté aprobada, y vuelve a "sin cursar".
+# ProyectAR no es el registro oficial (eso es el SIU-Guaraní): si el alumno se equivocó, borra y carga de nuevo.
 @router.delete("/me/historial/{materia_id}", status_code=status.HTTP_204_NO_CONTENT)
 def eliminar_historial(
     materia_id: int,
     current_user: models.Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """
-    Deshace la carga de una materia (vuelve a "sin cursar"), sin
-    importar en que estado esté -- incluida una ya aprobada. ProyectAR
-    no reemplaza al SIU-Guaraní: es la herramienta de seguimiento del
-    propio alumno, no el registro oficial, así que si se equivocó al
-    cargar algo la corrección es borrar y volver a cargarlo bien.
-    """
     registro = (
         db.query(models.HistorialAcademico)
         .filter_by(alumno_id=current_user.id, materia_id=materia_id)
@@ -169,6 +162,8 @@ def eliminar_historial(
     db.commit()
 
 
+# Los números de la pantalla de inicio: cuántas aprobadas, cursando y regulares, el avance y el promedio.
+# El promedio solo cuenta las notas de las aprobadas de su carrera.
 @router.get("/me/dashboard", response_model=schemas.DashboardResponse)
 def dashboard(
     current_user: models.Usuario = Depends(get_current_user),

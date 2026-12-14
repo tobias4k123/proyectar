@@ -1,38 +1,41 @@
-// Cliente mínimo para hablar con el backend de ProyectAR (FastAPI).
-// URL configurable por variable de entorno: en Docker la inyecta
-// docker-compose (VITE_API_URL=http://localhost:8000); corriendo el
-// frontend suelto con `npm run dev`, se toma de .env / .env.local.
+// Todos los pedidos a la API salen de acá: una función por ruta del backend. Las pantallas nunca usan fetch directo.
+// Cada función devuelve lo que responde la API o tira un error con el mensaje que mandó el backend.
+
 import { useAuthStore } from '../store/useAuthStore'
 import { queryClient } from './queryClient'
 
+// A dónde mandamos los pedidos. En desarrollo es http://localhost:8000 (docker-compose.yml);
+// en Render es /api, porque la API y la interfaz están en el mismo servidor (Dockerfile.render).
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
 
+// La usan todas las funciones de abajo para leer la respuesta de la API.
 async function manejarRespuesta(response) {
   if (!response.ok) {
-    // 401 con una sesión activa = el token venció (dura 60 minutos). Se cierra
-    // la sesión y ProtectedRoute manda al login. El 401 de un login fallido
-    // no entra acá porque todavía no hay sesión iniciada.
+    // Si la API dice 401 (token vencido o inválido), cerramos la sesión y vaciamos la memoria de TanStack Query.
+    // ProtectedRoute ve que ya no hay sesión y nos manda al login.
     if (response.status === 401 && useAuthStore.getState().isAuthenticated) {
       useAuthStore.getState().logout()
       queryClient.clear()
     }
+
+    // Si el backend mandó un "detail" (por ejemplo "La materia no pertenece a su carrera"), ese es el mensaje que mostramos.
     let detalle = 'Ocurrió un error inesperado. Intente nuevamente.'
     try {
       const cuerpo = await response.json()
       if (cuerpo?.detail) detalle = cuerpo.detail
     } catch {
-      // el cuerpo no era JSON válido; nos quedamos con el mensaje genérico
+      // La respuesta no era JSON (por ejemplo, el servidor caído): nos quedamos con el mensaje genérico.
     }
     throw new Error(detalle)
   }
-  // DELETE /alumnos/me/historial/{id} responde 204 sin cuerpo -- no hay
-  // nada que parsear como JSON.
+
+  // 204 es "salió bien, sin contenido" (los DELETE): no hay JSON para leer.
   if (response.status === 204) return null
   return response.json()
 }
 
-// POST /auth/login espera x-www-form-urlencoded (OAuth2PasswordRequestForm),
-// con el email en el campo "username".
+// Login: va a routers/auth.py. Lo mandamos como formulario (username y password) porque así lo pide
+// OAuth2PasswordRequestForm del backend; el email viaja en el campo username.
 export async function login(email, password) {
   const body = new URLSearchParams()
   body.set('username', email)
@@ -46,6 +49,7 @@ export async function login(email, password) {
   return manejarRespuesta(response)
 }
 
+// Registro: va a POST /auth/register (auth.py).
 export async function registrar(nombre, email, password, carreraId) {
   const response = await fetch(`${API_URL}/auth/register`, {
     method: 'POST',
@@ -55,14 +59,13 @@ export async function registrar(nombre, email, password, carreraId) {
   return manejarRespuesta(response)
 }
 
-// Pública: el formulario de registro la usa antes de que exista la cuenta.
+// La lista de carreras: GET /carreras (routers/carreras.py). Es pública, por eso no lleva token.
 export async function listarCarreras() {
   const response = await fetch(`${API_URL}/carreras`)
   return manejarRespuesta(response)
 }
 
-// El historial de cada carrera se conserva: volver a una carrera anterior
-// muestra todo como estaba.
+// Cambiar de carrera: PUT /alumnos/me/carrera (alumnos.py). El historial no se borra.
 export async function cambiarCarrera(token, carreraId) {
   const response = await fetch(`${API_URL}/alumnos/me/carrera`, {
     method: 'PUT',
@@ -75,6 +78,7 @@ export async function cambiarCarrera(token, carreraId) {
   return manejarRespuesta(response)
 }
 
+// "¿Quién soy?": GET /auth/me. Lo usamos después del login y en useUsuarioActual.js.
 export async function obtenerUsuarioActual(token) {
   const response = await fetch(`${API_URL}/auth/me`, {
     headers: { Authorization: `Bearer ${token}` },
@@ -82,6 +86,7 @@ export async function obtenerUsuarioActual(token) {
   return manejarRespuesta(response)
 }
 
+// El grafo del alumno: GET /grafo (routers/grafo.py).
 export async function obtenerGrafo(token) {
   const response = await fetch(`${API_URL}/grafo`, {
     headers: { Authorization: `Bearer ${token}` },
@@ -89,10 +94,8 @@ export async function obtenerGrafo(token) {
   return manejarRespuesta(response)
 }
 
-// GET /grafo/simulacion: mismo shape que /grafo (nodos + aristas) pero
-// además trae `ruta_critica` (la cadena más larga de materias pendientes)
-// y, si se pasan `materiasAprobadas`, calcula todo "como si" esas materias
-// ya estuvieran aprobadas -- sin tocar el historial real del alumno.
+// La simulación: GET /grafo/simulacion. Las materias van en la dirección, repitiendo materias_aprobadas=
+// una vez por materia. Mi Carrera usa siempre esta: sin materias simuladas devuelve el grafo real.
 export async function simularGrafo(token, materiasAprobadas = []) {
   const params = new URLSearchParams()
   for (const materiaId of materiasAprobadas) {
@@ -104,6 +107,7 @@ export async function simularGrafo(token, materiasAprobadas = []) {
   return manejarRespuesta(response)
 }
 
+// El panel de avance de Inicio: GET /alumnos/me/dashboard.
 export async function obtenerDashboard(token) {
   const response = await fetch(`${API_URL}/alumnos/me/dashboard`, {
     headers: { Authorization: `Bearer ${token}` },
@@ -111,8 +115,7 @@ export async function obtenerDashboard(token) {
   return manejarRespuesta(response)
 }
 
-// Carga o corrige el estado de una materia en el historial del alumno.
-// `nota` solo hace falta cuando `estado` es "aprobada" (1 a 10).
+// Cargar una materia: el PUT del historial (alumnos.py). Lo usa AccionesMateria.jsx.
 export async function actualizarHistorial(token, { materia_id, estado, nota }) {
   const response = await fetch(`${API_URL}/alumnos/me/historial`, {
     method: 'PUT',
@@ -125,8 +128,7 @@ export async function actualizarHistorial(token, { materia_id, estado, nota }) {
   return manejarRespuesta(response)
 }
 
-// Deshace la carga de una materia (vuelve a "sin cursar"), sin importar
-// en qué estado esté -- es la forma de corregir un error de carga.
+// Corregir un registro: DELETE del historial. La materia vuelve a "sin cursar".
 export async function eliminarHistorial(token, materiaId) {
   const response = await fetch(`${API_URL}/alumnos/me/historial/${materiaId}`, {
     method: 'DELETE',
@@ -135,8 +137,8 @@ export async function eliminarHistorial(token, materiaId) {
   return manejarRespuesta(response)
 }
 
-// ---------- Administración (CU-06/CU-07, requiere rol admin) ----------
-
+// De acá para abajo es todo del panel de administración (routers/admin.py). Si no somos admin, la API responde 403.
+// Crear y editar carreras: los usa ModalCarrera.jsx.
 export async function crearCarrera(token, { nombre, plan, correlatividades_oficiales }) {
   const response = await fetch(`${API_URL}/admin/carreras`, {
     method: 'POST',
@@ -161,6 +163,7 @@ export async function actualizarCarrera(token, carreraId, { nombre, plan, correl
   return manejarRespuesta(response)
 }
 
+// Materias de una carrera: las usan Admin.jsx, TabMaterias.jsx y ModalMateria.jsx.
 export async function listarMateriasAdmin(token, carreraId) {
   const response = await fetch(`${API_URL}/admin/materias?carrera_id=${carreraId}`, {
     headers: { Authorization: `Bearer ${token}` },
@@ -168,6 +171,7 @@ export async function listarMateriasAdmin(token, carreraId) {
   return manejarRespuesta(response)
 }
 
+// Crear, editar y borrar materias: POST, PUT y DELETE de /admin/materias. Los usan ModalMateria y TabMaterias.
 export async function crearMateria(token, { carrera_id, codigo, nombre, anio_carrera }) {
   const response = await fetch(`${API_URL}/admin/materias`, {
     method: 'POST',
@@ -200,6 +204,7 @@ export async function eliminarMateria(token, materiaId) {
   return manejarRespuesta(response)
 }
 
+// Correlatividades de una carrera: las usan TabCorrelatividades.jsx y ModalCorrelatividad.jsx.
 export async function listarCorrelatividadesAdmin(token, carreraId) {
   const response = await fetch(`${API_URL}/admin/correlatividades?carrera_id=${carreraId}`, {
     headers: { Authorization: `Bearer ${token}` },
@@ -207,6 +212,7 @@ export async function listarCorrelatividadesAdmin(token, carreraId) {
   return manejarRespuesta(response)
 }
 
+// Crear y borrar correlatividades: los usan ModalCorrelatividad y TabCorrelatividades.
 export async function crearCorrelatividad(token, { materia_id, correlativa_id, tipo, requiere }) {
   const response = await fetch(`${API_URL}/admin/correlatividades`, {
     method: 'POST',
@@ -227,8 +233,7 @@ export async function eliminarCorrelatividad(token, correlatividadId) {
   return manejarRespuesta(response)
 }
 
-// ---------- Planes en PDF y baja de carreras ----------
-
+// Eliminar una carrera con todo su plan. Si tiene alumnos, el backend responde 409.
 export async function eliminarCarrera(token, carreraId) {
   const response = await fetch(`${API_URL}/admin/carreras/${carreraId}`, {
     method: 'DELETE',
@@ -237,8 +242,8 @@ export async function eliminarCarrera(token, carreraId) {
   return manejarRespuesta(response)
 }
 
-// Devuelve el PDF como Blob junto con el nombre de archivo que propone el
-// servidor, para poder ofrecerlo como descarga.
+// Descargar el PDF del plan (lo genera plan_pdf.py en el backend). No es JSON: devolvemos el archivo
+// y el nombre que viene en el encabezado Content-Disposition.
 export async function descargarPlanPdf(token, carreraId) {
   const response = await fetch(`${API_URL}/admin/carreras/${carreraId}/pdf`, {
     headers: { Authorization: `Bearer ${token}` },
@@ -249,13 +254,15 @@ export async function descargarPlanPdf(token, carreraId) {
   return { blob: await response.blob(), nombre }
 }
 
+// Arma el formulario con el PDF en el campo "archivo", que es el nombre que espera admin.py.
 function formularioConArchivo(archivo) {
   const formulario = new FormData()
   formulario.append('archivo', archivo)
   return formulario
 }
 
-// Lee el PDF y devuelve qué se importaría, sin guardar nada.
+// Importar desde PDF en dos pasos: primero la vista previa (no guarda nada) y después la importación de verdad.
+// Los usa ModalImportarPdf.jsx.
 export async function vistaPreviaImportacion(token, archivo) {
   const response = await fetch(`${API_URL}/admin/carreras/importar/vista-previa`, {
     method: 'POST',
@@ -265,8 +272,6 @@ export async function vistaPreviaImportacion(token, archivo) {
   return manejarRespuesta(response)
 }
 
-// Se manda el mismo archivo otra vez: el servidor lo vuelve a validar antes
-// de crear la carrera, en vez de confiar en la vista previa.
 export async function importarCarrera(token, archivo) {
   const response = await fetch(`${API_URL}/admin/carreras/importar`, {
     method: 'POST',

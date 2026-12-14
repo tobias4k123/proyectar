@@ -1,3 +1,6 @@
+# El panel de administración: carreras, materias, correlatividades y los planes en PDF.
+# Todas las rutas piden get_current_admin (auth.py): un alumno recibe 403 aunque tenga un token válido.
+
 import networkx as nx
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy import func
@@ -14,9 +17,7 @@ from .carreras import carreras_con_cantidad
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
 
-# ---------- Carreras ----------
-
-
+# Busca una carrera o responde 404.
 def _carrera_o_404(db: Session, carrera_id: int) -> models.Carrera:
     carrera = db.query(models.Carrera).filter(models.Carrera.id == carrera_id).first()
     if not carrera:
@@ -24,10 +25,12 @@ def _carrera_o_404(db: Session, carrera_id: int) -> models.Carrera:
     return carrera
 
 
+# Devuelve una carrera con su cantidad de materias, reusando lo de routers/carreras.py.
 def _salida_carrera(db: Session, carrera_id: int) -> schemas.CarreraOut:
     return next(c for c in carreras_con_cantidad(db) if c.id == carrera_id)
 
 
+# Crea una carrera vacía. Nombre repetido: 409.
 @router.post("/carreras", response_model=schemas.CarreraOut, status_code=status.HTTP_201_CREATED)
 def crear_carrera(
     datos: schemas.CarreraCreate,
@@ -42,6 +45,7 @@ def crear_carrera(
     return _salida_carrera(db, carrera.id)
 
 
+# Corrige nombre y plan, o marca la carrera como oficial cuando se cargan las correlatividades reales.
 @router.put("/carreras/{carrera_id}", response_model=schemas.CarreraOut)
 def actualizar_carrera(
     carrera_id: int,
@@ -49,11 +53,6 @@ def actualizar_carrera(
     current_admin: models.Usuario = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
-    """
-    Además de corregir el nombre, sirve para marcar la carrera como oficial
-    cuando el administrador termina de cargar el régimen de correlatividades
-    real en reemplazo del de ejemplo.
-    """
     carrera = _carrera_o_404(db, carrera_id)
     duplicada = (
         db.query(models.Carrera)
@@ -69,19 +68,16 @@ def actualizar_carrera(
     return _salida_carrera(db, carrera.id)
 
 
+# Borra una carrera con sus materias y correlatividades, pero nunca si alguien la usa.
 @router.delete("/carreras/{carrera_id}", status_code=status.HTTP_204_NO_CONTENT)
 def eliminar_carrera(
     carrera_id: int,
     current_admin: models.Usuario = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
-    """
-    Borra la carrera con todas sus materias y correlatividades. Para no
-    llevarse puesto el avance de nadie, se rechaza si algún usuario la tiene
-    elegida o si hay historial cargado en alguna de sus materias.
-    """
     carrera = _carrera_o_404(db, carrera_id)
 
+    # Si algún usuario la tiene elegida o hay historial en sus materias, 409: no borramos el avance de nadie.
     usuarios = db.query(models.Usuario).filter(models.Usuario.carrera_id == carrera_id).count()
     if usuarios:
         raise HTTPException(
@@ -103,8 +99,8 @@ def eliminar_carrera(
             "No se puede eliminar: hay alumnos con historial cargado en materias de esta carrera.",
         )
 
-    # Primero las correlatividades, que apuntan a las materias, después las
-    # materias y por último la carrera: todo en la misma transacción.
+    # Borramos en orden por las claves foráneas: correlatividades, materias y carrera, con un solo commit.
+    # synchronize_session=False borra directo en la base; es seguro porque enseguida confirmamos.
     db.query(models.Correlatividad).filter(
         models.Correlatividad.materia_id.in_(materia_ids)
     ).delete(synchronize_session=False)
@@ -115,16 +111,14 @@ def eliminar_carrera(
     db.commit()
 
 
-# ---------- Planes en PDF ----------
-
-
+# Descargar PDF: arma el plan desde la base y lo genera con plan_pdf.py.
+# Content-Disposition hace que el navegador lo baje con nombre (por eso expose_headers en main.py).
 @router.get("/carreras/{carrera_id}/pdf")
 def descargar_plan_pdf(
     carrera_id: int,
     current_admin: models.Usuario = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
-    """El plan de la carrera con el formato que después se puede importar."""
     carrera = _carrera_o_404(db, carrera_id)
     return Response(
         content=generar_pdf(plan_desde_carrera(db, carrera)),
@@ -135,8 +129,9 @@ def descargar_plan_pdf(
     )
 
 
+# Lo compartido por la vista previa y la importación: lee como máximo 5 MB y un byte, se lo pasa
+# a importar_pdf.py y suma el único control que necesita la base: si ya existe una carrera con ese nombre.
 def _leer_archivo(db: Session, archivo: UploadFile) -> dict:
-    """Lee el PDF subido y le suma lo que solo se sabe mirando la base."""
     contenido = archivo.file.read(TAMANIO_MAXIMO + 1)
     try:
         resultado = leer_plan_pdf(contenido)
@@ -159,16 +154,13 @@ def _leer_archivo(db: Session, archivo: UploadFile) -> dict:
     return resultado
 
 
+# Vista previa: lee y valida el PDF sin guardar nada, y le dice a la interfaz si se puede importar.
 @router.post("/carreras/importar/vista-previa", response_model=schemas.VistaPreviaImportacion)
 def vista_previa_importacion(
     archivo: UploadFile = File(...),
     current_admin: models.Usuario = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
-    """
-    Lee el PDF y muestra qué se importaría, sin guardar nada. El
-    administrador revisa y recién después confirma con /importar.
-    """
     resultado = _leer_archivo(db, archivo)
     plan = resultado["plan"]
     return schemas.VistaPreviaImportacion(
@@ -188,31 +180,27 @@ def vista_previa_importacion(
 @router.post(
     "/carreras/importar", response_model=schemas.CarreraOut, status_code=status.HTTP_201_CREATED
 )
+
+# Importar: volvemos a leer y validar todo. No confiamos en la vista previa: el archivo pudo cambiar
+# o alguien pudo llamar directo acá. Si está bien, lo guardamos con cargar_plan (seed_plan_estudios.py).
 def importar_carrera(
     archivo: UploadFile = File(...),
     current_admin: models.Usuario = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
-    """
-    Crea la carrera del PDF. Se vuelve a leer y validar el archivo: el
-    servidor no confía en una vista previa que pudo haber cambiado.
-    """
     resultado = _leer_archivo(db, archivo)
     if resultado["errores"]:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
             "El PDF tiene errores y no se importó: " + resultado["errores"][0]["mensaje"],
         )
-    # La misma función que carga los planes que trae el sistema.
     cargar_plan(db, resultado["plan"])
     db.commit()
     carrera = db.query(models.Carrera).filter(models.Carrera.nombre == resultado["plan"]["nombre"]).one()
     return _salida_carrera(db, carrera.id)
 
 
-# ---------- CU-06: Materias ----------
-
-
+# Las materias, filtradas por carrera, para la pestaña Materias.
 @router.get("/materias", response_model=list[schemas.MateriaOut])
 def listar_materias(
     carrera_id: int | None = Query(default=None, description="Filtra por carrera"),
@@ -225,6 +213,7 @@ def listar_materias(
     return consulta.order_by(models.Materia.anio_carrera, models.Materia.codigo).all()
 
 
+# Crea una materia. Código o nombre repetido dentro de la carrera: 409.
 @router.post("/materias", response_model=schemas.MateriaOut, status_code=status.HTTP_201_CREATED)
 def crear_materia(
     datos: schemas.MateriaCreate,
@@ -249,6 +238,7 @@ def crear_materia(
     return materia
 
 
+# Edita una materia, con los mismos controles de repetidos.
 @router.put("/materias/{materia_id}", response_model=schemas.MateriaOut)
 def actualizar_materia(
     materia_id: int,
@@ -260,8 +250,6 @@ def actualizar_materia(
     if not materia:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "La materia no existe")
 
-    # Los duplicados se buscan dentro de la misma carrera. La carrera de una
-    # materia no se cambia: sus correlatividades e historial son de esa.
     otras_de_la_carrera = db.query(models.Materia).filter(
         models.Materia.carrera_id == materia.carrera_id, models.Materia.id != materia_id
     )
@@ -281,6 +269,8 @@ def actualizar_materia(
     return materia
 
 
+# Borra una materia, salvo que otras la tengan de correlativa o haya alumnos con historial en ella (409).
+# Sus propias correlatividades se borran solas (cascade en models.py).
 @router.delete("/materias/{materia_id}", status_code=status.HTTP_204_NO_CONTENT)
 def eliminar_materia(
     materia_id: int,
@@ -291,11 +281,6 @@ def eliminar_materia(
     if not materia:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "La materia no existe")
 
-    # Si otra materia la tiene como correlativa (es decir, "materia" es
-    # prerequisito de otra) no se puede borrar sin dejar esa
-    # correlatividad huérfana -- el cascade del modelo solo cubre sus
-    # PROPIAS correlatividades (donde "materia" es la que exige algo),
-    # no las que otras materias le exigen a ella.
     la_requieren = (
         db.query(models.Correlatividad)
         .filter(models.Correlatividad.correlativa_id == materia_id)
@@ -319,23 +304,13 @@ def eliminar_materia(
             "No se puede borrar: hay alumnos con historial cargado para esta materia.",
         )
 
-    db.delete(materia)  # cascade borra sus propias correlatividades (donde es materia_id)
+    db.delete(materia)
     db.commit()
 
 
-# ---------- CU-07: Correlatividades ----------
-
-
+# ¿La correlatividad nueva cerraría un círculo? Si vamos a agregar la flecha correlativa → materia,
+# preguntamos con NetworkX si ya existe un camino de materia a correlativa. Si existe, sería un ciclo.
 def _crearia_ciclo(db: Session, materia_id: int, correlativa_id: int) -> bool:
-    """
-    True si agregar la arista correlativa_id -> materia_id (la relacion
-    de dependencia: "correlativa_id" prerequisito de "materia_id")
-    cerraria un ciclo -- es decir, si "materia_id" ya es (directa o
-    transitivamente) prerequisito de "correlativa_id". Se ignora a
-    propósito el `tipo`/`requiere`: una dependencia circular es un
-    problema estructural sin importar si las aristas involucradas son
-    de cursada o de final.
-    """
     G = nx.DiGraph()
     for c in db.query(models.Correlatividad).all():
         G.add_edge(c.correlativa_id, c.materia_id)
@@ -344,6 +319,7 @@ def _crearia_ciclo(db: Session, materia_id: int, correlativa_id: int) -> bool:
     return nx.has_path(G, materia_id, correlativa_id)
 
 
+# Las correlatividades, filtradas por carrera, para la pestaña Correlatividades.
 @router.get("/correlatividades", response_model=list[schemas.CorrelatividadOut])
 def listar_correlatividades(
     carrera_id: int | None = Query(default=None, description="Filtra por carrera"),
@@ -363,6 +339,9 @@ def listar_correlatividades(
     response_model=schemas.CorrelatividadOut,
     status_code=status.HTTP_201_CREATED,
 )
+
+# Crea una correlatividad con todos sus controles: no puede ser de sí misma (400), las dos materias
+# tienen que existir (404) y ser de la misma carrera (400), no puede repetirse (409) ni crear un ciclo (400).
 def crear_correlatividad(
     datos: schemas.CorrelatividadCreate,
     current_admin: models.Usuario = Depends(get_current_admin),
@@ -413,6 +392,7 @@ def crear_correlatividad(
     return correlatividad
 
 
+# Borra una correlatividad.
 @router.delete("/correlatividades/{correlatividad_id}", status_code=status.HTTP_204_NO_CONTENT)
 def eliminar_correlatividad(
     correlatividad_id: int,

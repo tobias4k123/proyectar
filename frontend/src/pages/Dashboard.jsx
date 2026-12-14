@@ -1,3 +1,6 @@
+// La pantalla de Inicio: el resumen del avance del alumno. Los números los calcula el backend
+// (GET /alumnos/me/dashboard, en alumnos.py); acá solo los mostramos.
+
 import { useQuery } from '@tanstack/react-query'
 import { Award, ListChecks } from 'lucide-react'
 import * as api from '../lib/apiClient'
@@ -8,6 +11,7 @@ import CarreraActual from '../components/CarreraActual'
 function Dashboard() {
   const token = useAuthStore((state) => state.token)
 
+  // queryKey ['dashboard']: con esta clave la refrescan AccionesMateria y CarreraActual cuando algo cambia.
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ['dashboard'],
     queryFn: () => api.obtenerDashboard(token),
@@ -43,10 +47,11 @@ function Dashboard() {
   )
 }
 
+// La barra de avance y las cinco tarjetas.
 function ResumenAcademico({ data }) {
   const { total_materias, aprobadas, cursando, regulares, porcentaje_avance, promedio } = data
-  // No es un dato que devuelva el backend: se deriva acá para no dejarle al
-  // alumno la cuenta de "el resto" (materias disponibles + bloqueadas).
+
+  // Pendientes no viene de la API: es lo que queda (total menos aprobadas, cursando y regulares).
   const pendientes = Math.max(total_materias - aprobadas - cursando - regulares, 0)
 
   return (
@@ -114,6 +119,7 @@ function ResumenAcademico({ data }) {
   )
 }
 
+// Una tarjeta: ícono, número y nombre.
 function TarjetaEstadistica({ label, valor, sufijo, Icon, colorTexto, colorFondo }) {
   return (
     <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">

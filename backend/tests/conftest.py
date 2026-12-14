@@ -1,17 +1,7 @@
-"""
-Fixtures compartidas por toda la suite.
+# Lo que preparan todas las pruebas. pytest lee este archivo solo, antes de correr cualquier prueba.
+# La idea: usar una base SQLite en memoria en vez de PostgreSQL, así no hace falta Docker
+# y cada prueba arranca de una base vacía.
 
-Usa una base sqlite en memoria en vez de la Postgres real de Docker -- no
-necesita contenedores levantados y cada test arranca de una base vacía.
-Para que las rutas que llaman a get_db usen esta base de test en vez de la
-real, se pisa la dependencia con `app.dependency_overrides` (el mecanismo
-estándar de FastAPI para esto), sin tocar `app/database.py`.
-
-`check_same_thread=False` + `StaticPool` son necesarios porque FastAPI
-corre los endpoints sync (los que no son `async def`, que es el caso de
-todo este backend) en un thread pool -- sin esto sqlite tira "objects
-created in a thread can only be used in that same thread".
-"""
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -22,6 +12,8 @@ from app import models, security
 from app.database import Base, get_db
 from app.main import app
 
+# La base de prueba: SQLite en memoria. StaticPool y check_same_thread=False hacen falta porque FastAPI
+# corre nuestros endpoints en otro hilo, y SQLite se queja si la conexión se usa desde otro hilo.
 engine = create_engine(
     "sqlite:///:memory:",
     connect_args={"check_same_thread": False},
@@ -30,6 +22,7 @@ engine = create_engine(
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
+# Igual que get_db de database.py, pero con la base de prueba.
 def _override_get_db():
     db = TestingSessionLocal()
     try:
@@ -38,17 +31,20 @@ def _override_get_db():
         db.close()
 
 
+# El cambiazo: cuando un endpoint pida get_db, FastAPI le da la de prueba. Los routers no se enteran.
 app.dependency_overrides[get_db] = _override_get_db
 
 
+# autouse=True: corre sola en cada prueba. Crea las tablas antes y las borra después,
+# así ninguna prueba depende de otra ni del orden.
 @pytest.fixture(autouse=True)
 def _base_limpia():
-    """Tablas nuevas para cada test -- ningún test depende del orden ni deja basura."""
     Base.metadata.create_all(bind=engine)
     yield
     Base.metadata.drop_all(bind=engine)
 
 
+# Una sesión para que la prueba prepare datos directo en la base.
 @pytest.fixture
 def db():
     sesion = TestingSessionLocal()
@@ -58,15 +54,15 @@ def db():
         sesion.close()
 
 
+# Un cliente que le hace pedidos HTTP a la aplicación sin levantar un servidor.
 @pytest.fixture
 def client():
     return TestClient(app)
 
 
+# La carrera de las pruebas. Todo usuario y materia de prueba es de esta carrera, salvo que la prueba arme otra.
 @pytest.fixture
 def carrera(db):
-    """La carrera de los tests. Todo usuario y materia de prueba pertenece a esta
-    salvo que el test cree otra a propósito (para probar el aislamiento entre carreras)."""
     c = models.Carrera(nombre="Carrera de prueba", correlatividades_oficiales=True)
     db.add(c)
     db.commit()
@@ -74,12 +70,11 @@ def carrera(db):
     return c
 
 
+# Crea usuarios directo en la base, sin pasar por el registro. Así también podemos crear administradores,
+# que /auth/register nunca crea.
 @pytest.fixture
 def crear_usuario(db, carrera):
-    """Crea un usuario directo en la base (sin pasar por /auth/register) para
-    no depender del endpoint de registro en tests de otras cosas, y para
-    poder crear admins (que /auth/register nunca crea a propósito)."""
-
+    # La función que devuelve la fixture: la llamamos en cada prueba con el email y, si hace falta, el rol.
     def _crear(email, password="clave123", rol=models.RolEnum.ALUMNO, nombre="Usuario de prueba",
                carrera_id=None):
         usuario = models.Usuario(
@@ -97,10 +92,10 @@ def crear_usuario(db, carrera):
     return _crear
 
 
+# Hace un login de verdad y devuelve el encabezado con el token, listo para usar en los pedidos.
 @pytest.fixture
 def headers_de(client):
-    """Devuelve el header Authorization ya logueado para un email/password."""
-
+    # Igual: la fixture devuelve esta función y la prueba la llama con el email del usuario.
     def _headers(email, password="clave123"):
         r = client.post("/auth/login", data={"username": email, "password": password})
         assert r.status_code == 200, r.text
@@ -110,19 +105,10 @@ def headers_de(client):
     return _headers
 
 
+# Un plan chiquito: M1 → M2 → M3. M2 pide M1 cursada para cursar y aprobada para el final;
+# M3 pide M2 aprobada para cursar. Alcanza para probar todas las reglas.
 @pytest.fixture
 def materias_basicas(db, carrera):
-    """
-    Cadena M1 -> M2 -> M3 (año 1, 1, 2) pensada para ejercitar las dos
-    dimensiones de una correlatividad:
-      - M2 necesita M1 CURSADA (regular o aprobada) para poder cursarse.
-      - M2 necesita M1 APROBADA para poder aprobarse (rendir el final o
-        promocionar).
-      - M3 necesita M2 APROBADA para poder cursarse.
-    Así alcanza para probar estados "disponible"/"bloqueada", puede_rendir_final/
-    puede_promocionar, ruta crítica y simulación sin repetir las 23 materias
-    reales del plan.
-    """
     m1 = models.Materia(carrera_id=carrera.id, codigo="M1", nombre="Materia Uno", anio_carrera=1)
     m2 = models.Materia(carrera_id=carrera.id, codigo="M2", nombre="Materia Dos", anio_carrera=1)
     m3 = models.Materia(carrera_id=carrera.id, codigo="M3", nombre="Materia Tres", anio_carrera=2)

@@ -1,47 +1,25 @@
-"""
-Planes de estudio que ProyectAR trae cargados.
+# Los planes de estudio de las 9 carreras, escritos a mano. Los carga seed_plan_estudios.py.
+# Solo Análisis de Sistemas tiene las correlatividades oficiales (Plan 634); las demás las armamos
+# por contenido y por eso van marcadas como "de ejemplo".
 
-Hay dos tipos de plan:
-
-- La Tecnicatura en Análisis de Sistemas (Plan 634) es el plan real, con el
-  Régimen de Correlatividades oficial (Resolución 1328).
-- Las otras seis carreras tienen las materias reales que dicta el IFES, pero
-  la institución no publica sus correlatividades. Las que están acá son **de
-  ejemplo**: las armó el equipo según el orden de cursada y el contenido de
-  cada materia, para mostrar que el sistema funciona con varias carreras.
-  Por eso esos planes tienen `correlatividades_oficiales=False`, y la
-  interfaz lo avisa. El administrador las puede reemplazar por las oficiales
-  desde el panel, sin tocar el código.
-
-Cada correlatividad dice: para <tipo> la <materia> hace falta tener
-<requiere> la <correlativa>. Para no repetir las dos condiciones de cada par
-se usan tres formas, que son las que aparecen en el plan oficial:
-
-- `encadenada`: para cursar hace falta la correlativa cursada, y para rendir
-  el final, aprobada. Es la forma más común (Programación I → Programación II).
-- `para_el_final`: se puede cursar sin la correlativa, pero para rendir el
-  final hay que tenerla aprobada (Matemática I → Matemática II).
-- `aprobada_para_cursar`: para cursar ya hace falta la correlativa aprobada.
-  Es la que se usa para entrar a las prácticas profesionalizantes.
-
-En las tecnicaturas, el final de la Práctica Profesionalizante II exige
-todo el resto del plan aprobado, igual que en el plan oficial. Eso se
-indica con `final_requiere_todo` en lugar de escribir una línea por materia.
-"""
 from .models import RequisitoEnum, TipoCorrelatividad
 
+# Atajos para escribir las correlatividades más cortas.
 CURSAR, FINAL = TipoCorrelatividad.CURSAR, TipoCorrelatividad.FINAL
 CURSADA, APROBADA = RequisitoEnum.CURSADA, RequisitoEnum.APROBADA
 
 
+# Una correlatividad típica: para cursar pide la correlativa cursada, y para el final, aprobada.
 def encadenada(materia, correlativa):
     return [(materia, correlativa, CURSAR, CURSADA), (materia, correlativa, FINAL, APROBADA)]
 
 
+# Solo para rendir el final: para cursar no pide nada.
 def para_el_final(materia, correlativa):
     return [(materia, correlativa, FINAL, APROBADA)]
 
 
+# Más exigente: pide las correlativas aprobadas ya para poder cursar.
 def aprobada_para_cursar(materia, *correlativas):
     condiciones = []
     for correlativa in correlativas:
@@ -49,13 +27,8 @@ def aprobada_para_cursar(materia, *correlativas):
     return condiciones
 
 
+# Arma los códigos de las materias (PREFIJO-AÑO-NÚMERO) a partir de una lista por cuatrimestre.
 def _por_cuatrimestre(prefijo, cuatrimestres):
-    """
-    Las tecnicaturas se organizan en cuatrimestres. El mapa agrupa por año,
-    así que el 1.º y 2.º cuatrimestre van al año 1, el 3.º y 4.º al año 2, y
-    así. El código numera las materias dentro de cada año en el orden del
-    plan, así que el orden de los cuatrimestres se conserva.
-    """
     materias, numero_en_anio = [], {}
     for indice, nombres in enumerate(cuatrimestres):
         anio = indice // 2 + 1
@@ -65,6 +38,7 @@ def _por_cuatrimestre(prefijo, cuatrimestres):
     return materias
 
 
+# Lo mismo, pero con una lista por año.
 def _por_anio(prefijo, anios):
     return [
         (f"{prefijo}-{anio:02d}-{numero:02d}", nombre, anio)
@@ -73,9 +47,7 @@ def _por_anio(prefijo, anios):
     ]
 
 
-# ─────────────────────────────────────────────────────────────────────────
-# Tecnicatura en Análisis de Sistemas — plan oficial
-# ─────────────────────────────────────────────────────────────────────────
+# Análisis de Sistemas: 23 materias y 45 correlatividades, las del plan oficial.
 ANALISIS_DE_SISTEMAS = {
     "nombre": "Tecnicatura en Análisis de Sistemas",
     "plan": "Plan 634 — Resolución 1328",
@@ -105,7 +77,6 @@ ANALISIS_DE_SISTEMAS = {
         ("634-03-06", "Marketing Profesional", 3),
         ("634-03-07", "Nuevas Tendencias en Software", 3),
     ],
-    # Transcripción literal del régimen oficial, por código.
     "correlatividades": [
         ("634-01-05", "634-01-04", CURSAR, CURSADA),
         ("634-01-05", "634-01-04", FINAL, APROBADA),
@@ -135,9 +106,6 @@ ANALISIS_DE_SISTEMAS = {
 }
 
 
-# ─────────────────────────────────────────────────────────────────────────
-# Tecnicatura Superior en Soporte de Infraestructura de TI — 5 cuatrimestres
-# ─────────────────────────────────────────────────────────────────────────
 SOPORTE_IT = {
     "nombre": "Tecnicatura Superior en Soporte de Infraestructura de Tecnología de la Información",
     "plan": None,
@@ -154,20 +122,15 @@ SOPORTE_IT = {
     ]),
     "correlatividades": [
         *para_el_final("Matemática II", "Matemática I"),
-        # Cómo está hecha una computadora y el sistema que la maneja parten
-        # de los conceptos de Informática I.
         *encadenada("Organización de Computadoras I", "Informática I"),
         *encadenada("Sistemas Operativos", "Informática I"),
         *encadenada("Organización de Computadoras II", "Organización de Computadoras I"),
         *encadenada("Inglés Técnico", "Inglés I"),
-        # Un servidor de red es un sistema operativo prestando servicios en
-        # una red: necesita las dos bases.
         *encadenada("Servidores de Redes I", "Sistemas Operativos"),
         *encadenada("Servidores de Redes I", "Introducción a las Redes de Datos"),
         *encadenada("Redes I", "Introducción a las Redes de Datos"),
         *encadenada("Servidores de Redes II", "Servidores de Redes I"),
         *encadenada("Redes II", "Redes I"),
-        # Proteger una infraestructura exige entender la red.
         *encadenada("Seguridad Informática I", "Redes I"),
         *aprobada_para_cursar("Práctica Profesionalizante I", "Servidores de Redes I", "Redes I"),
         *encadenada("Redes III", "Redes II"),
@@ -179,9 +142,6 @@ SOPORTE_IT = {
 }
 
 
-# ─────────────────────────────────────────────────────────────────────────
-# Traductorado Público en Inglés — 4 años
-# ─────────────────────────────────────────────────────────────────────────
 TRADUCTORADO = {
     "nombre": "Traductorado Público en Inglés",
     "plan": None,
@@ -208,8 +168,6 @@ TRADUCTORADO = {
          "Documentación, Edición y Revisión"],
     ]),
     "correlatividades": [
-        # Las tres líneas troncales: la lengua, la fonética y la gramática
-        # se cursan en orden.
         *encadenada("Lengua Inglesa II", "Lengua Inglesa I"),
         *encadenada("Lengua Inglesa III", "Lengua Inglesa II"),
         *encadenada("Lengua Inglesa IV", "Lengua Inglesa III"),
@@ -220,7 +178,6 @@ TRADUCTORADO = {
         *para_el_final("Panorama de la Cultura de los Pueblos de Habla Inglesa II",
                        "Panorama de la Cultura de los Pueblos de Habla Inglesa I"),
         *encadenada("Lengua y Literatura Española", "Lengua Española"),
-        # Traducir exige manejar las dos lenguas y la introducción teórica.
         *encadenada("Teoría y Práctica de la Traducción", "Introducción a la Traducción"),
         *encadenada("Teoría y Práctica de la Traducción", "Lengua Inglesa I"),
         *encadenada("Estudios Socioculturales y Literarios",
@@ -229,8 +186,6 @@ TRADUCTORADO = {
                        "Elementos de Derecho Aplicados a la Traducción I"),
         *encadenada("Literatura en Lengua Inglesa I", "Estudios Socioculturales y Literarios"),
         *encadenada("Literatura en Lengua Inglesa II", "Literatura en Lengua Inglesa I"),
-        # Las traducciones especializadas parten de la teoría general; la
-        # jurídica además necesita la base de derecho.
         *encadenada("Teoría y Práctica de la Traducción Técnica I",
                     "Teoría y Práctica de la Traducción"),
         *encadenada("Teoría y Práctica de la Traducción Científica I",
@@ -247,8 +202,6 @@ TRADUCTORADO = {
         *encadenada("Análisis Contrastivo del Inglés y el Español", "Gramática Inglesa II"),
         *encadenada("Documentación, Edición y Revisión",
                     "Teoría y Práctica de la Traducción Científica I"),
-        # A la práctica profesional se llega con las tres traducciones
-        # especializadas aprobadas.
         *aprobada_para_cursar("Práctica Profesional",
                               "Teoría y Práctica de la Traducción Técnica I",
                               "Teoría y Práctica de la Traducción Científica I",
@@ -258,16 +211,11 @@ TRADUCTORADO = {
 }
 
 
-# ─────────────────────────────────────────────────────────────────────────
-# Geología e Hidrocarburos comparten el primer año
-# ─────────────────────────────────────────────────────────────────────────
 _PRIMER_ANIO_GEOCIENCIAS = [
     ["Procesos Comunicacionales", "Geología", "Herramientas Matemáticas", "Física"],
     ["Relaciones Humanas", "Química Aplicada", "Inglés", "Informática"],
 ]
 _CORRELATIVAS_COMUNES_GEOCIENCIAS = [
-    # Los dos sistemas de gestión se construyen uno sobre otro: calidad,
-    # después seguridad, y al final el sistema integrado con lo ambiental.
     *encadenada("Sistema de Gestión de Seguridad – OSHA 18000 – IRAM 3800",
                 "Seguridad e Higiene Laboral"),
     *encadenada("Sistema de Gestión de Seguridad – OSHA 18000 – IRAM 3800",
@@ -297,7 +245,6 @@ GEOLOGIA = {
         *encadenada("Geología Estructural", "Geología"),
         *encadenada("Minerales y Petrología", "Geología"),
         *encadenada("Minerales y Petrología", "Química Aplicada"),
-        # Geofísica mide propiedades físicas de las estructuras.
         *encadenada("Geofísica", "Física"),
         *encadenada("Geofísica", "Geología Estructural"),
         *encadenada("Topografía y Geodesia", "Herramientas Matemáticas"),
@@ -332,8 +279,6 @@ HIDROCARBUROS = {
     ]),
     "correlatividades": [
         *_CORRELATIVAS_COMUNES_GEOCIENCIAS,
-        # El pozo: primero se perfora y se registra, después se estudia el
-        # reservorio y se termina el pozo para producir.
         *encadenada("Perforación", "Geología"),
         *encadenada("Perforación", "Física"),
         *encadenada("Perfilaje de Pozos", "Geología"),
@@ -354,9 +299,6 @@ HIDROCARBUROS = {
 }
 
 
-# ─────────────────────────────────────────────────────────────────────────
-# Profesorado de Educación Física — 4 años
-# ─────────────────────────────────────────────────────────────────────────
 EDUCACION_FISICA = {
     "nombre": "Profesorado de Educación Física",
     "plan": None,
@@ -378,8 +320,6 @@ EDUCACION_FISICA = {
          "EDI N.º 3", "EDI N.º 4", "EDI N.º 5"],
     ]),
     "correlatividades": [
-        # El eje de un profesorado es la práctica: docente I y II, después
-        # las dos residencias, cada una con su didáctica.
         *encadenada("Práctica Docente II", "Práctica Docente I"),
         *encadenada("Práctica Docente II", "Didáctica General"),
         *encadenada("Didáctica de la Educación Física", "Didáctica General"),
@@ -388,14 +328,12 @@ EDUCACION_FISICA = {
                               "Práctica Docente II", "Didáctica de la Educación Física"),
         *aprobada_para_cursar("Práctica y Residencia II",
                               "Práctica y Residencia I", "Didáctica de la Educación Física II"),
-        # Las prácticas corporales, cada una sobre la anterior.
         *encadenada("Biomotricidad II", "Biomotricidad I"),
         *encadenada("Prácticas Deportivas II", "Prácticas Deportivas I"),
         *encadenada("Prácticas Deportivas III", "Prácticas Deportivas II"),
         *encadenada("Prácticas Deportivas IV", "Prácticas Deportivas III"),
         *encadenada("Prácticas Gimnásticas II", "Prácticas Gimnásticas I"),
         *encadenada("Educación Física y Discapacidad", "Biomotricidad II"),
-        # El trayecto de formación general.
         *encadenada("Sujetos de la Educación I", "Psicología Educacional"),
         *para_el_final("Sujetos de la Educación II", "Sujetos de la Educación I"),
         *encadenada("Filosofía y Educación", "Pedagogía"),
@@ -410,9 +348,6 @@ EDUCACION_FISICA = {
 }
 
 
-# ─────────────────────────────────────────────────────────────────────────
-# Tecnicatura Superior en Marketing — 6 cuatrimestres
-# ─────────────────────────────────────────────────────────────────────────
 MARKETING = {
     "nombre": "Tecnicatura Superior en Marketing",
     "plan": None,
@@ -441,15 +376,12 @@ MARKETING = {
         *aprobada_para_cursar("Práctica Profesionalizante I", "Marketing I", "Administración"),
         *encadenada("Herramientas Informáticas para la Planificación", "Informática Aplicada"),
         *encadenada("Administración y Control de Procesos", "Administración"),
-        # Investigar un mercado es aplicar estadística a una pregunta de
-        # marketing.
         *encadenada("Investigación de Mercado", "Estadística"),
         *encadenada("Investigación de Mercado", "Marketing I"),
         *encadenada("Políticas de Productos", "Marketing I"),
         *encadenada("Marketing en Internet", "Política de Comunicaciones"),
         *aprobada_para_cursar("Práctica Profesionalizante II", "Práctica Profesionalizante I",
                               "Política de Comunicaciones", "Elementos de Costos y Presupuesto"),
-        # Las tres "P" del último cuatrimestre parten del producto.
         *encadenada("Política de Precios", "Elementos de Costos y Presupuesto"),
         *encadenada("Política de Precios", "Políticas de Productos"),
         *encadenada("Canales de Distribución", "Políticas de Productos"),
@@ -459,9 +391,6 @@ MARKETING = {
 }
 
 
-# ─────────────────────────────────────────────────────────────────────────
-# Tecnicatura en Desarrollo de Software — 6 cuatrimestres + PP II anual
-# ─────────────────────────────────────────────────────────────────────────
 DESARROLLO_DE_SOFTWARE = {
     "nombre": "Tecnicatura en Desarrollo de Software",
     "plan": None,
@@ -472,12 +401,9 @@ DESARROLLO_DE_SOFTWARE = {
         ["Programación I", "Inglés Técnico", "Base de Datos", "Análisis de Sistemas"],
         ["Programación II", "Organización de la Empresa", "Diseño de Sistemas",
          "Práctica Profesional I"],
-        # La Práctica Profesionalizante II es anual: ocupa todo el tercer año.
         ["Práctica Profesionalizante II", "Programación Web", "Redes", "Diseño de Interfaces"],
         ["Programación Mobile", "Marketing Profesional", "Taller de Testing"],
     ]),
-    # Es la carrera más parecida a Análisis de Sistemas, así que donde las
-    # materias coinciden se repite el régimen oficial de esa carrera.
     "correlatividades": [
         *encadenada("Introducción a la Programación", "Introducción al Pensamiento Lógico"),
         *para_el_final("Matemática II", "Matemática I"),
@@ -490,8 +416,6 @@ DESARROLLO_DE_SOFTWARE = {
         *aprobada_para_cursar("Práctica Profesionalizante II", "Programación II",
                               "Diseño de Sistemas", "Práctica Profesional I"),
         *encadenada("Programación Web", "Programación II"),
-        # Una aplicación móvil consume los mismos servicios web que se
-        # construyen en Programación Web.
         *encadenada("Programación Mobile", "Programación Web"),
         *encadenada("Diseño de Interfaces", "Diseño de Sistemas"),
         *encadenada("Taller de Testing", "Programación II"),
@@ -500,9 +424,6 @@ DESARROLLO_DE_SOFTWARE = {
 }
 
 
-# ─────────────────────────────────────────────────────────────────────────
-# Tecnicatura en Ciencia de Datos e Inteligencia Artificial — 5 cuatrimestres
-# ─────────────────────────────────────────────────────────────────────────
 CIENCIA_DE_DATOS = {
     "nombre": "Tecnicatura en Ciencia de Datos e Inteligencia Artificial",
     "plan": None,
@@ -521,16 +442,13 @@ CIENCIA_DE_DATOS = {
         *para_el_final("Matemática II", "Matemática I"),
         *para_el_final("Informática II", "Informática I"),
         *encadenada("Inglés Técnico", "Inglés"),
-        # La línea de programación, una sobre otra.
         *encadenada("Programación II", "Programación I"),
         *encadenada("Programación III", "Programación II"),
         *encadenada("Programación IV", "Programación III"),
         *encadenada("Programación V", "Programación IV"),
-        # Ciencia de datos es estadística aplicada: parte de la matemática.
         *encadenada("Ciencias de Datos", "Matemática II"),
         *encadenada("Minería de Datos", "Ciencias de Datos"),
         *para_el_final("Minería de Datos", "Base de Datos"),
-        # Aprender de datos junta las dos bases: los datos y la IA.
         *encadenada("Machine Learning", "Ciencias de Datos"),
         *encadenada("Machine Learning", "Inteligencia Artificial"),
         *encadenada("Procesamiento de Imágenes", "Machine Learning"),
@@ -543,7 +461,7 @@ CIENCIA_DE_DATOS = {
 }
 
 
-# Las carreras que trae el sistema cargadas (las carga el seed).
+# Las 7 carreras que vienen cargadas de fábrica.
 PLANES = [
     ANALISIS_DE_SISTEMAS,
     SOPORTE_IT,
@@ -554,22 +472,16 @@ PLANES = [
     MARKETING,
 ]
 
-# Estas dos NO las carga el seed a propósito: existen solo como PDF
-# (docs/planes/) para mostrar que un plan nuevo se suma importando su PDF
-# desde la administración.
+# Estas dos las dejamos afuera a propósito para mostrar en vivo la importación por PDF.
 PLANES_PARA_IMPORTAR = [
     DESARROLLO_DE_SOFTWARE,
     CIENCIA_DE_DATOS,
 ]
 
 
+# Pasa las correlatividades a códigos (en la definición pueden estar por nombre) y expande
+# final_requiere_todo: la Práctica Profesionalizante II pide para el final todas las demás materias.
 def correlatividades_resueltas(plan) -> list[tuple[str, str, TipoCorrelatividad, RequisitoEnum]]:
-    """
-    Devuelve las correlatividades del plan con códigos de materia, sin
-    importar si se escribieron por código o por nombre, y con las del
-    final que exige todo el plan ya expandidas. Falla si alguna materia
-    no existe en el plan: un error de tipeo no puede pasar en silencio.
-    """
     codigo_de = {}
     for codigo, nombre, _ in plan["materias"]:
         codigo_de[codigo] = codigo

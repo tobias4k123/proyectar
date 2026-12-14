@@ -1,31 +1,31 @@
+// El panel que se abre al tocar una materia en Mi Carrera: estado, qué pide para cursar y para el final,
+// qué materias habilita y los botones para cargarla (AccionesMateria.jsx).
+
 import { ArrowRight, Check, Lock, Route, X } from 'lucide-react'
 import { configDeEstado } from '../../lib/estados'
 import { desbloqueaA, requisitosDe } from '../../lib/requisitos'
 import AccionesMateria from './AccionesMateria'
 
+// En la materia que pide todo el plan, listamos hasta 8 de las que faltan, no todas.
 const MAXIMO_FALTANTES_LISTADOS = 8
 
 function textoRequisito(requiere) {
   return requiere === 'aprobada' ? 'aprobada' : 'cursada'
 }
 
+// Arma el texto de lo que falta, por ejemplo "aprobar Programación I".
 function textoFaltante(requisito) {
   return requisito.requiere === 'aprobada'
     ? `aprobar ${requisito.materia.nombre}`
     : `tener cursada ${requisito.materia.nombre}`
 }
 
-// El panel de una materia: qué es, en qué estado está, qué le falta, qué
-// habilita, y las acciones para cargar o corregir su estado.
-//
-// Es el lugar donde las correlatividades se explican con palabras. El mapa
-// muestra que hay una dependencia; acá se dice cuál es y si está cumplida,
-// que es lo que realmente necesita saber el alumno. Y es también donde se
-// carga el historial, para no tener que irse a otra pantalla.
 function PanelMateria({ indice, materia, enRutaCritica, onCerrar }) {
   const config = configDeEstado(materia.estado)
   const Icon = config.icon
   const requiereTodo = indice.requierenTodo.has(materia.materia_id)
+
+  // Todo sale de lib/requisitos.js, con el grafo que ya trajo MiCarrera: no hacemos pedidos nuevos.
   const paraCursar = requisitosDe(indice, materia.materia_id, 'cursar')
   const paraAprobar = requisitosDe(indice, materia.materia_id, 'final')
   const habilita = desbloqueaA(indice, materia.materia_id)
@@ -71,6 +71,7 @@ function PanelMateria({ indice, materia, enRutaCritica, onCerrar }) {
         )}
       </div>
 
+      {/* Si está bloqueada, le decimos en una frase qué le falta para poder cursarla. */}
       {materia.estado === 'bloqueada' && faltanParaCursar.length > 0 && (
         <p className="mt-3 rounded-md bg-slate-50 dark:bg-slate-800 p-2.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
           Aún no está en condiciones de cursar esta materia. Le falta {faltanParaCursar.map(textoFaltante).join(', y ')}.
@@ -114,6 +115,7 @@ function PanelMateria({ indice, materia, enRutaCritica, onCerrar }) {
   )
 }
 
+// Una lista de requisitos con tilde (cumple) o candado (falta).
 function ListaRequisitos({ titulo, requisitos }) {
   if (requisitos.length === 0) return null
 
@@ -142,10 +144,7 @@ function ListaRequisitos({ titulo, requisitos }) {
   )
 }
 
-// Para una materia que exige casi todas las demás (en el plan real,
-// Práctica Profesionalizante II pide las 22 restantes aprobadas) no tiene
-// sentido listar los 22 requisitos ni dibujar 22 líneas: lo útil es el
-// número que falta y cuáles son.
+// La versión corta para la materia que pide todo el plan aprobado.
 function RequisitoTodoElPlan({ requisitos }) {
   const faltantes = requisitos.filter((requisito) => !requisito.cumple)
   const listadas = faltantes.slice(0, MAXIMO_FALTANTES_LISTADOS)

@@ -1,20 +1,13 @@
-"""
-Promueve un usuario ya registrado a rol ADMIN. No hay otra forma de crear
-el primer administrador: /auth/register siempre crea alumnos (a proposito,
-para que nadie pueda autoasignarse permisos de admin via la API).
+# Convierte en administrador a un usuario que ya se registró. Lo usamos en desarrollo:
+# docker compose exec backend python -m app.promover_admin correo@ejemplo.com
 
-Uso (con los contenedores corriendo, usuario ya registrado normalmente
-desde el frontend):
-    docker compose exec backend python -m app.promover_admin correo@ejemplo.com
-
-Es idempotente: si el usuario ya es admin, no hace nada.
-"""
 import sys
 
 from .database import SessionLocal
 from .models import RolEnum, Usuario
 
 
+# Busca el usuario por email y le cambia el rol a ADMIN.
 def promover(email: str) -> None:
     db = SessionLocal()
     try:
@@ -34,6 +27,7 @@ def promover(email: str) -> None:
         db.close()
 
 
+# Recibe el email por la línea de comandos.
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         print("Uso: python -m app.promover_admin correo@ejemplo.com")

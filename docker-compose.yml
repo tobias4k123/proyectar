@@ -1,7 +1,9 @@
+# El entorno de desarrollo: con "docker compose up" levantamos los tres servicios juntos.
+# Para publicar en internet usamos otra cosa: Dockerfile.render y render.yaml.
 version: '3.8'
 
 services:
-  # 1. SERVICIO DE BASE DE DATOS (PostgreSQL)
+  # 1. La base de datos: PostgreSQL 15.
   db:
     image: postgres:15-alpine
     container_name: proyectar_db
@@ -11,11 +13,12 @@ services:
       POSTGRES_PASSWORD: proyectar_password
       POSTGRES_DB: proyectar_db
     ports:
+      # Afuera la vemos en el 5433 (no en el 5432) por si ya hay otro PostgreSQL en la compu.
       - "5433:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data # Persistencia de datos
+      - postgres_data:/var/lib/postgresql/data # Acá quedan los datos aunque apaguemos el contenedor.
 
-  # 2. SERVICIO DE BACKEND (FastAPI)
+  # 2. El backend: FastAPI, con backend/Dockerfile.
   backend:
     build: 
       context: ./backend
@@ -25,19 +28,19 @@ services:
     ports:
       - "8000:8000"
     environment:
-      # URL de conexión para SQLAlchemy apuntando al contenedor 'db'
+      # La conexión a la base. Adentro de compose, la base se llama "db" y usa el puerto 5432.
+      # La lee database.py.
       DATABASE_URL: postgresql://proyectar_user:proyectar_password@db:5432/proyectar_db
-      # Clave para firmar los JWT. Esto es un valor de desarrollo: en un
-      # entorno real NO va hardcodeado en el compose, va en un .env que no
-      # se commitea.
+      # La clave para firmar los tokens (security.py). Es un valor de desarrollo: en Render
+      # la genera Render (render.yaml) y nunca queda escrita en el repositorio.
       SECRET_KEY: dev-secret-cambiar-en-produccion
       ACCESS_TOKEN_EXPIRE_MINUTES: "60"
     depends_on:
       - db
     volumes:
-      - ./backend:/app # Sincroniza el código en tiempo real
+      - ./backend:/app # Nuestro código entra al contenedor: con --reload, cada cambio se ve al instante.
 
-  # 3. SERVICIO DE FRONTEND (React + Vite)
+  # 3. El frontend: React con Vite, con frontend/Dockerfile.
   frontend:
     build: 
       context: ./frontend
@@ -45,13 +48,15 @@ services:
     container_name: proyectar_frontend
     restart: always
     ports:
-      - "3000:5173" # Mapea Vite al puerto 3000
+      - "3000:5173" # Vite escucha en el 5173; nosotros entramos por http://localhost:3000.
     environment:
+      # A dónde le pega la interfaz (apiClient.js). Es el navegador el que hace el pedido, por eso localhost.
       - VITE_API_URL=http://localhost:8000
     depends_on:
       - backend
     volumes:
       - ./frontend:/app 
+      # node_modules queda el del contenedor, para que no lo pise la carpeta de nuestra compu.
       - /app/node_modules 
 
 volumes:

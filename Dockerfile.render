@@ -1,22 +1,30 @@
-# Imagen para publicar ProyectAR en internet como un solo servicio (Render).
-# En desarrollo no se usa: docker compose sigue levantando base, backend y
-# frontend por separado, con los Dockerfile de cada carpeta.
+# Con esto publicamos ProyectAR en Render como un solo servicio: la API y la interfaz juntas.
+# En desarrollo no lo usamos: docker compose levanta base, backend y frontend por separado
+# (con backend/Dockerfile y frontend/Dockerfile). Lo elige render.yaml (dockerfilePath).
+#
+# Son dos etapas ("multi-stage"): en la primera compilamos la interfaz con Node, y en la segunda
+# nos quedamos solo con el resultado. Así la imagen final no carga con Node ni con node_modules.
 
-# 1. Se compila la interfaz. La API va a estar en el mismo dominio, bajo /api.
+# Etapa 1: compilamos la interfaz de React.
 FROM node:22-alpine AS interfaz
 WORKDIR /interfaz
+# Primero solo package.json y npm ci: si las dependencias no cambiaron, Docker reusa este paso.
 COPY frontend/package*.json ./
 RUN npm ci
 COPY frontend/ ./
+# La API va a estar en el mismo dominio, bajo /api. apiClient.js lee esta variable al compilar.
 ENV VITE_API_URL=/api
 RUN npm run build
 
-# 2. El servidor, con la interfaz compilada adentro.
+# Etapa 2: el servidor de Python, con la interfaz ya compilada adentro.
 FROM python:3.11-slim
 WORKDIR /app
 COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ .
+# Traemos de la etapa 1 solo la carpeta dist (HTML, JS y CSS finales).
 COPY --from=interfaz /interfaz/dist /app/interfaz
+# produccion.py busca la interfaz en esta carpeta.
 ENV CARPETA_INTERFAZ=/app/interfaz
+# Al arrancar corre iniciar.sh: migraciones, planes, admin y servidor.
 CMD ["sh", "iniciar.sh"]

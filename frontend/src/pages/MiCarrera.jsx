@@ -1,3 +1,6 @@
+// La pantalla principal del alumno: el mapa de su carrera (o la lista en el celular), el panel de cada
+// materia, la ruta crítica y la simulación. Junta los componentes de components/mapa/.
+
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { FlaskConical, LayoutGrid, List, Route, RotateCcw } from 'lucide-react'
@@ -10,22 +13,7 @@ import ListaMaterias from '../components/mapa/ListaMaterias'
 import PanelMateria from '../components/mapa/PanelMateria'
 import CarreraActual from '../components/CarreraActual'
 
-// "Mi Carrera" reúne en una sola pantalla lo que antes estaba repartido
-// entre Plan de Estudios (el mapa), Historial Académico (cargar el estado
-// de cada materia) y Ruta Crítica/Simulador: se toca una materia y todo lo
-// suyo aparece al costado, y las dos vistas extra son interruptores sobre
-// el mismo mapa en vez de pantallas aparte.
-//
-// Los datos salen siempre de GET /grafo/simulacion, que con la lista de
-// materias simuladas vacía devuelve exactamente el grafo real más la ruta
-// crítica ya calculada: así alcanza una sola consulta para las tres cosas.
-// El mapa son tres columnas de año, una al lado de la otra: en un celular
-// no hay forma de que entren sin desplazarse de costado. Así que en
-// pantallas chicas la vista que se abre primero es la lista, que se lee
-// bien en una sola columna. Es solo el punto de partida: el alumno puede
-// pasar al mapa con el botón y desplazarlo, como en cualquier plano.
-// 639px es el límite de `sm` en Tailwind: el mismo que usan la lista y la
-// administración para apilarse en una columna.
+// En el celular arrancamos con la lista, porque el mapa no entra.
 function esPantallaChica() {
   if (typeof window === 'undefined' || !window.matchMedia) return false
   return window.matchMedia('(max-width: 639px)').matches
@@ -37,6 +25,9 @@ function vistaInicial() {
 
 function MiCarrera() {
   const token = useAuthStore((state) => state.token)
+
+  // Lo que recordamos mientras el alumno usa la pantalla: qué materia tocó, qué vista eligió,
+  // si prendió la ruta crítica o la simulación, y qué materias simuló.
   const [seleccionId, setSeleccionId] = useState(null)
   const [vista, setVista] = useState(vistaInicial)
   const [mostrarRutaCritica, setMostrarRutaCritica] = useState(false)
@@ -44,25 +35,28 @@ function MiCarrera() {
   const [simuladas, setSimuladas] = useState([])
   const panelRef = useRef(null)
 
+  // Siempre pedimos /grafo/simulacion (apiClient.simularGrafo). Sin materias simuladas devuelve el grafo
+  // real, así que un solo pedido sirve para los dos casos. La clave incluye las simuladas: cada
+  // combinación queda en memoria. keepPreviousData deja el mapa anterior mientras llega el nuevo, sin parpadeo.
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ['simulacion', simuladas],
     queryFn: () => api.simularGrafo(token, simuladas),
     enabled: Boolean(token),
-    // Al marcar una materia en el simulador cambia la clave de la consulta.
-    // Sin esto el mapa desaparecería mientras llega la respuesta, la
-    // pantalla se vaciaría y el navegador saltaría al tope: se queda con
-    // los datos anteriores hasta que estén los nuevos.
     placeholderData: keepPreviousData,
   })
 
+  // Ordenamos el grafo una vez (lib/requisitos.js) y lo pasamos a todos los componentes.
   const indice = useMemo(() => (data ? indexarGrafo(data) : null), [data])
   const rutaCritica = useMemo(() => data?.ruta_critica ?? [], [data])
+
+  // La ruta crítica la calcula el backend (dag_longest_path en grafo.py). Acá solo la prendemos o la apagamos.
   const rutaCriticaIds = useMemo(
     () => (mostrarRutaCritica ? rutaCritica.map((materia) => materia.materia_id) : []),
     [mostrarRutaCritica, rutaCritica],
   )
   const seleccionada = indice && seleccionId ? indice.porId.get(seleccionId) : null
 
+  // Con Escape se cierra el panel de la materia.
   useEffect(() => {
     function alPresionarTecla(evento) {
       if (evento.key === 'Escape') setSeleccionId(null)
@@ -71,8 +65,7 @@ function MiCarrera() {
     return () => window.removeEventListener('keydown', alPresionarTecla)
   }, [])
 
-  // En modo simulación el clic cambia de significado: marca o desmarca la
-  // materia como aprobada "de mentira" en vez de abrir su panel.
+  // Qué pasa al tocar una materia. Fuera de la simulación, abre o cierra su panel.
   function alTocarMateria(materiaId) {
     if (!modoSimulacion) {
       setSeleccionId((actual) => (actual === materiaId ? null : materiaId))
@@ -82,11 +75,8 @@ function MiCarrera() {
     const materia = indice?.porId.get(materiaId)
     if (!materia) return
 
+    // Si ya estaba simulada, la sacamos junto con las que dependían de ella (descendientesDe en requisitos.js).
     if (materia.simulado) {
-      // Al dejar de dar por aprobada una materia también se caen las que
-      // se habían habilitado gracias a ella: si no, quedarían aprobadas
-      // sin cumplir sus correlatividades, que es justo lo que el simulador
-      // tiene que mostrar bien.
       const seCaen = descendientesDe(indice, materiaId)
       setSimuladas((previas) =>
         previas.filter((id) => id !== materiaId && !seCaen.has(id)),
@@ -94,12 +84,12 @@ function MiCarrera() {
       return
     }
 
-    // Solo se puede simular lo que hoy se podría cursar de verdad. Una
-    // materia bloqueada no se toca hasta que se marque su correlativa.
+    // Solo se puede simular lo que el alumno ya está en condiciones de cursar.
     if (materia.estado === 'bloqueada' || materia.estado === 'aprobada') return
     setSimuladas((previas) => [...previas, materiaId])
   }
 
+  // Prender o apagar la simulación. Al apagarla borramos las simuladas: no se guarda nada.
   function alternarSimulacion() {
     setModoSimulacion((activo) => {
       if (activo) setSimuladas([])
@@ -108,8 +98,7 @@ function MiCarrera() {
     })
   }
 
-  // Otra carrera es otro mapa: nada de lo marcado en la anterior sigue
-  // teniendo sentido.
+  // Si cambia de carrera, limpiamos todo lo que tenía seleccionado de la anterior.
   function alCambiarCarrera() {
     setSeleccionId(null)
     setSimuladas([])
@@ -117,9 +106,9 @@ function MiCarrera() {
     setMostrarRutaCritica(false)
   }
 
+  // La simulación solo existe en el mapa: si pasa a la lista, la apagamos.
   function cambiarVista(nueva) {
     setVista(nueva)
-    // La lista no tiene dónde simular: el clic ahí carga el historial real.
     if (nueva === 'lista' && modoSimulacion) {
       setModoSimulacion(false)
       setSimuladas([])
@@ -191,6 +180,7 @@ function MiCarrera() {
 
           <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
             <div className="min-w-0 flex-1">
+              {/* El mapa (MapaMaterias) o la lista (ListaMaterias). Las dos avisan qué materia tocó el alumno. */}
               {vista === 'mapa' ? (
                 <MapaMaterias
                   indice={indice}
@@ -206,11 +196,9 @@ function MiCarrera() {
                   rutaCriticaIds={rutaCriticaIds}
                   onSeleccionar={(materiaId) => {
                     setSeleccionId(materiaId)
-                    // En escritorio el panel aparece al costado, así que
-                    // conviene mostrar además la materia en el mapa. En
-                    // celular el mapa hay que desplazarlo de costado para
-                    // verlo, y el panel queda debajo de toda la lista: se
-                    // sigue en la lista y se lleva el panel a la vista.
+
+                    // En la compu, tocar una materia de la lista nos lleva al mapa con esa materia abierta.
+                    // En el celular nos quedamos en la lista y bajamos hasta el panel.
                     if (!esPantallaChica()) {
                       setVista('mapa')
                       return
@@ -223,9 +211,8 @@ function MiCarrera() {
               )}
             </div>
 
-            {/* El panel se ensancha recién en pantallas grandes: a 1280px
-                robarle 64px al mapa lo obliga a desplazarse. */}
             <div ref={panelRef} className="w-full space-y-4 lg:w-80 lg:shrink-0 2xl:w-96">
+              {/* La columna de la derecha: el panel de simulación, el de la ruta crítica o el de la materia elegida. */}
               {modoSimulacion && (
                 <PanelSimulacion
                   cantidad={simuladas.length}
@@ -260,6 +247,7 @@ function MiCarrera() {
   )
 }
 
+// Los botones Mapa / Lista.
 function BotonVista({ activo, onClick, icono: Icono, etiqueta }) {
   return (
     <button
@@ -276,6 +264,7 @@ function BotonVista({ activo, onClick, icono: Icono, etiqueta }) {
   )
 }
 
+// Los botones Ruta crítica y Simular, que se pintan de su color cuando están prendidos.
 function BotonCapa({ activo, onClick, icono: Icono, color, etiqueta }) {
   return (
     <button
@@ -293,6 +282,7 @@ function BotonCapa({ activo, onClick, icono: Icono, color, etiqueta }) {
   )
 }
 
+// El cartel violeta de la simulación, con la cantidad de materias simuladas.
 function PanelSimulacion({ cantidad, onLimpiar, onSalir }) {
   return (
     <div className="rounded-lg border border-[#7c5fe0]/40 bg-[#7c5fe0]/5 p-4">
@@ -337,6 +327,7 @@ function PanelSimulacion({ cantidad, onLimpiar, onSalir }) {
   )
 }
 
+// La lista numerada de la ruta crítica.
 function PanelRutaCritica({ materias, simulando }) {
   return (
     <div className="rounded-lg border border-[#ea6c1f]/40 bg-[#ea6c1f]/5 p-4">
@@ -374,9 +365,7 @@ function PanelRutaCritica({ materias, simulando }) {
   )
 }
 
-// Solo los estados: en este mapa las dos correlatividades de un mismo par
-// (la de cursada y la del final) se dibujan como una sola línea, así que no
-// hay nada que distinguir por tipo de trazo.
+// La leyenda de colores del mapa (sale de lib/estados.js).
 function Leyenda({ mostrarRutaCritica }) {
   return (
     <div className="flex flex-wrap items-center gap-4 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2 text-xs text-slate-600 dark:text-slate-400">

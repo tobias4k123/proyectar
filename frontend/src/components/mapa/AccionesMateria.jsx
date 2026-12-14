@@ -1,11 +1,12 @@
+// Los botones para cargar una materia: comenzar cursada, regular, aprobar, libre y corregir.
+// Aparecen en el panel (PanelMateria) y en la lista (ListaMaterias). Todos terminan en el PUT
+// o el DELETE de /alumnos/me/historial (alumnos.py), a través de apiClient.js.
+
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import * as api from '../../lib/apiClient'
 import { useAuthStore } from '../../store/useAuthStore'
 
-// En celular se toca con el dedo, así que ningún botón baja de 40px de
-// alto; en pantallas con mouse vuelven a ser compactos (`sm:min-h-0`), que
-// es como ya estaban.
 const TACTIL = 'inline-flex items-center justify-center min-h-10 sm:min-h-0'
 
 const estilosBotonSecundario =
@@ -15,21 +16,11 @@ const estilosBotonAprobar =
 const estilosBotonCorregir =
   `${TACTIL} rounded-md px-2.5 py-1.5 text-xs font-medium text-[#d03b3b] dark:text-[#f87171] hover:bg-[#d03b3b]/5 disabled:cursor-not-allowed disabled:opacity-60`
 
-// Notas mínimas del régimen de IFES, las mismas que valida el backend en
-// `routers/alumnos.py`: rindiendo el final se aprueba con 4, y promocionar
-// sin rendirlo exige 7. Acá se repiten para avisar antes de mandar el
-// pedido, pero la regla que vale es la del backend.
+// Las mismas notas mínimas que el backend (alumnos.py). Las chequeamos acá para avisar antes,
+// pero la regla que vale es la del servidor: si alguien se saltea esto, la API responde 400.
 const NOTA_MINIMA_FINAL = 4
 const NOTA_MINIMA_PROMOCION = 7
 
-// Las transiciones de estado de una materia, con su pedido de nota y sus
-// errores. Vive en su propio componente porque lo usan dos lugares: el
-// panel de detalle del mapa y cada fila de la vista de lista. Duplicar la
-// máquina de estados en los dos sería la forma más fácil de que se
-// desincronicen.
-//
-// Qué transiciones existen lo decide el backend: acá solo se muestran los
-// botones que corresponden al estado que informó para esta materia.
 function AccionesMateria({ materia }) {
   const token = useAuthStore((state) => state.token)
   const queryClient = useQueryClient()
@@ -37,6 +28,8 @@ function AccionesMateria({ materia }) {
   const [nota, setNota] = useState('')
   const [error, setError] = useState(null)
 
+  // Cuando la API confirma, marcamos como viejos el mapa y el resumen: TanStack Query los vuelve a pedir solo.
+  // Así el mapa se actualiza sin recargar la página.
   function alExito() {
     queryClient.invalidateQueries({ queryKey: ['grafo'] })
     queryClient.invalidateQueries({ queryKey: ['dashboard'] })
@@ -46,6 +39,7 @@ function AccionesMateria({ materia }) {
     setError(null)
   }
 
+  // Cargar un estado (PUT) o corregir (DELETE). Si la API rechaza, mostramos su mensaje.
   const actualizar = useMutation({
     mutationFn: (cuerpo) => api.actualizarHistorial(token, cuerpo),
     onSuccess: alExito,
@@ -60,16 +54,17 @@ function AccionesMateria({ materia }) {
 
   const procesando = actualizar.isPending || eliminar.isPending
 
+  // Para los estados sin nota: cursando, regular o libre.
   function cambiarEstado(estado) {
     setError(null)
     actualizar.mutate({ materia_id: materia.materia_id, estado })
   }
 
-  // Desde "cursando" la aprobación es una promoción; desde "regular" es
-  // haber rendido el final. El mínimo cambia según el caso.
+  // Si está cursando y aprueba, es una promoción (mínimo 7); si está regular, es un final (mínimo 4).
   const promociona = materia.estado === 'cursando'
   const notaMinima = promociona ? NOTA_MINIMA_PROMOCION : NOTA_MINIMA_FINAL
 
+  // Validamos la nota antes de mandarla: entera, entre 1 y 10, y no menor que el mínimo.
   function confirmarAprobacion() {
     const valor = Number(nota)
     if (!Number.isInteger(valor) || valor < 1 || valor > 10) {
@@ -88,6 +83,7 @@ function AccionesMateria({ materia }) {
     actualizar.mutate({ materia_id: materia.materia_id, estado: 'aprobada', nota: valor })
   }
 
+  // Corregir borra el registro y la materia vuelve a "sin cursar". Pedimos confirmación antes.
   function corregir() {
     const confirmado = window.confirm(
       `¿Desea eliminar el registro de "${materia.nombre}"? La materia quedará sin registro y deberá cargarla nuevamente.`,
@@ -97,10 +93,9 @@ function AccionesMateria({ materia }) {
     eliminar.mutate(materia.materia_id)
   }
 
-  // Una materia bloqueada no admite ninguna transición todavía; el motivo
-  // se explica en el panel.
   if (materia.estado === 'bloqueada') return null
 
+  // Al aprobar mostramos el campo para la nota en lugar de los botones.
   if (pidiendoNota) {
     return (
       <div>
@@ -143,6 +138,7 @@ function AccionesMateria({ materia }) {
     )
   }
 
+  // Los botones que aparecen dependen del estado: son los mismos cambios que acepta el backend.
   return (
     <div>
       <div className="flex flex-wrap gap-2">

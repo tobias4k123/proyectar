@@ -1,10 +1,10 @@
+// Una tarjeta del mapa: estado, nombre y algunas marcas. La dibuja MapaMaterias en la posición que le toca;
+// al tocarla avisa con onSeleccionar y MiCarrera decide qué hacer.
+
 import { Lock, Route, Sparkles } from 'lucide-react'
 import { configDeEstado } from '../../lib/estados'
 import { ALTO_TARJETA_REM } from '../../lib/mapaMaterias'
 
-// Una materia del mapa. Es un <button> y no un <div> a propósito: así se
-// puede recorrer el mapa con el teclado y cada materia se anuncia como lo
-// que es, algo en lo que se puede entrar.
 function TarjetaMateria({
   materia,
   x,
@@ -19,27 +19,24 @@ function TarjetaMateria({
 }) {
   const config = configDeEstado(materia.estado)
   const Icon = config.icon
+
+  // La estrellita: aparece si puede rendir el final (regular) o promocionar (cursando). Los dos datos
+  // vienen calculados del backend (puede_rendir_final y puede_promocionar en grafo.py).
   const puedeAvanzar =
     (materia.estado === 'regular' && materia.puede_rendir_final) ||
     (materia.estado === 'cursando' && materia.puede_promocionar)
 
+  // El aspecto cambia según el estado (lib/estados.js) y según si está elegida, en la ruta crítica, apagada o simulada.
   return (
     <button
       type="button"
       data-materia={materia.materia_id}
       disabled={deshabilitada}
       onClick={() => onSeleccionar(materia.materia_id)}
-      // El alto va en rem y la posición y el ancho en píxeles ya
-      // calculados por el mapa (el ancho se angosta si la carrera tiene
-      // muchos años): así la tarjeta crece con el resto de la interfaz y
-      // sigue coincidiendo con las líneas del <svg>.
       style={{ left: x, top: y, width: ancho, height: `${ALTO_TARJETA_REM}rem` }}
       className={`absolute flex flex-col justify-center rounded-lg border-2 px-3 text-left shadow-sm transition-all ${
         config.border
       } ${config.bg} ${
-        // El anillo de selección gana sobre el de ruta crítica: el foco es
-        // lo último que hizo el alumno, y la ruta crítica igual se sigue
-        // reconociendo por la insignia de la esquina.
         seleccionada
           ? 'ring-2 ring-slate-900 ring-offset-2'
           : enRutaCritica

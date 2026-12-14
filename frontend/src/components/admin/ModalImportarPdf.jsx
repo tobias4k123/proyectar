@@ -1,3 +1,7 @@
+// Importar una carrera desde un PDF con nuestro formato (el que baja "Descargar PDF").
+// Va en dos pasos: al elegir el archivo pedimos la vista previa, que no guarda nada; recién al
+// confirmar hacemos la importación. El PDF lo lee importar_pdf.py en el backend.
+
 import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { AlertTriangle, CheckCircle2, FileUp, X, XCircle } from 'lucide-react'
@@ -9,13 +13,11 @@ const BOTON_PRIMARIO =
 const BOTON_SECUNDARIO =
   'rounded-md border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
 
-// Importar una carrera desde su PDF en dos pasos: primero se lee el archivo
-// y se muestra lo que se encontró (o qué está mal y en qué fila), y recién
-// cuando el administrador lo revisó y confirma se crea la carrera.
 function ModalImportarPdf({ onCerrar, onImportada }) {
   const token = useAuthStore((state) => state.token)
   const [archivo, setArchivo] = useState(null)
 
+  // Los dos pedidos (apiClient.js): vista previa e importación.
   const vistaPrevia = useMutation({
     mutationFn: (elegido) => api.vistaPreviaImportacion(token, elegido),
   })
@@ -24,9 +26,11 @@ function ModalImportarPdf({ onCerrar, onImportada }) {
     onSuccess: onImportada,
   })
 
+  // Al elegir un archivo pedimos la vista previa enseguida. Vaciamos el campo para poder volver a elegir
+  // el mismo archivo si lo corregimos.
   function elegirArchivo(event) {
     const elegido = event.target.files?.[0]
-    event.target.value = '' // permite volver a elegir el mismo archivo
+    event.target.value = ''
     if (!elegido) return
     setArchivo(elegido)
     importacion.reset()
@@ -76,6 +80,7 @@ function ModalImportarPdf({ onCerrar, onImportada }) {
             <p className="text-sm text-[#d03b3b] dark:text-[#f87171]">{vistaPrevia.error.message}</p>
           )}
 
+          {/* Lo que encontró en el PDF. El botón Importar solo se habilita si no hay errores (se_puede_importar). */}
           {datos && <Resumen datos={datos} />}
 
           {importacion.isError && (
@@ -101,6 +106,7 @@ function ModalImportarPdf({ onCerrar, onImportada }) {
   )
 }
 
+// El resumen de la vista previa: carrera, cantidades, errores, advertencias y las materias por año.
 function Resumen({ datos }) {
   const anios = [...new Set(datos.materias.map((m) => m.anio_carrera))].sort((a, b) => a - b)
 
@@ -163,6 +169,7 @@ function Resumen({ datos }) {
   )
 }
 
+// Una caja con la lista de errores o de advertencias, cada una con su fila del PDF.
 function Problemas({ titulo, lista, Icon, clases }) {
   return (
     <div className={`rounded-lg border p-3 text-sm ${clases}`}>
