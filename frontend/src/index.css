@@ -21,6 +21,17 @@
 .dark {
   --linea-mapa: #475569;
   --linea-mapa-activa: #e2e8f0;
+  /* Le avisa al navegador que la página está en modo oscuro: así dibuja oscuros sus propios
+     controles, como la lista que se despliega de un <select>. Sin esto, esa lista salía con
+     fondo blanco y letras claras, y no se leía. */
+  color-scheme: dark;
+}
+
+/* Por si algún navegador no respeta color-scheme en la lista desplegable: las opciones de los
+   <select> (carreras, materias, correlatividades) con los mismos colores del modo oscuro. */
+.dark option {
+  background-color: #0f172a;
+  color: #f1f5f9;
 }
 
 /* Toda la interfaz se mide en rem (Tailwind usa rem tanto para los textos
